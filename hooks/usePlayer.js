@@ -165,7 +165,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       setError(
         blocked
           ? 'Браузер не дал включить звук сам — нажми play ещё раз.'
-          : 'Не удалось загрузить файл. Похоже, GitHub недоступен — включи VPN и попробуй снова.',
+          : 'Не удалось загрузить файл. Включи VPN и попробуй снова. Если не помогло — попроси Владислава обновить репозиторий.',
       );
     }
     if (seq === playSeq.current) setLoading(false);
