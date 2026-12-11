@@ -38,12 +38,30 @@ const readOrders = () => {
   }
 };
 
+// После перезагрузки возвращаем туда, где были, а не на главную.
+const LAST_KEY = 'bez-cenzury.screen.v1';
+const readLastScreen = () => {
+  const fallback = { screen: 'home', artist: null, folderId: null };
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAST_KEY));
+    if (!raw || typeof raw.screen !== 'string') return fallback;
+    const artist = typeof raw.artist === 'string' && raw.artist ? raw.artist : null;
+    const folderId = typeof raw.folderId === 'string' && raw.folderId ? raw.folderId : null;
+    if (raw.screen === 'artist' && !artist) return fallback;
+    if (raw.screen === 'folder' && !folderId) return fallback;
+    return { screen: raw.screen, artist, folderId };
+  } catch (e) {
+    return fallback;
+  }
+};
+const START = readLastScreen();
+
 export default function App() {
   // Где мы и что открыто поверх экрана.
-  const [screen, setScreen] = useState('home');
-  const [artist, setArtist] = useState(null);
+  const [screen, setScreen] = useState(START.screen);
+  const [artist, setArtist] = useState(START.artist);
   const [query, setQuery] = useState('');
-  const [folderId, setFolderId] = useState(null);
+  const [folderId, setFolderId] = useState(START.folderId);
   const [folderMenu, setFolderMenu] = useState(false);
   const [menu, setMenu] = useState(null);
   const [notice, setNotice] = useState('');
@@ -88,6 +106,20 @@ export default function App() {
   const { likes, liked, toggleLike } = useLikes(YANDEX_IDS);
   const { folders, newFolder, renameFolder, deleteFolder, addToFolder, removeFromFolder } =
     useFolders(setNotice);
+
+  // Запоминаем открытый экран: перезагрузка не должна выбрасывать на главную.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify({ screen, artist, folderId }));
+    } catch (e) {}
+  }, [screen, artist, folderId]);
+  // Папку могли удалить, пока страница перезагружалась.
+  useEffect(() => {
+    if (screen === 'folder' && folderId && !folders.some((f) => f.id === folderId)) {
+      setScreen('home');
+      setFolderId(null);
+    }
+  }, [screen, folderId, folders]);
 
   // Плеер листает «следующий» по списку экрана, а создаётся раньше него.
   const visibleRef = useRef([]);
