@@ -25,6 +25,8 @@ import PlayerBar from './ui/PlayerBar.js';
 import PlayerScreen from './ui/PlayerScreen.js';
 import TrackList from './ui/TrackList.js';
 import TrackSheet from './ui/TrackSheet.js';
+import { loadOverrides } from './meta.js';
+loadOverrides();
 
 // Заказы из сети: что попросил и когда. Старше шести часов не показываем.
 const readOrders = () => {

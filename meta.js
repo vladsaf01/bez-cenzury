@@ -3,7 +3,19 @@
 
 const repoName = (n) => `FkCensorData_${String(n).padStart(2, '0')}`;
 
+// Замены: id трека -> ссылка на чистую версию файла (overrides.json).
+let OVERRIDES = {};
+export async function loadOverrides() {
+  try {
+    const res = await fetch('./overrides.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const map = await res.json();
+    if (map && typeof map === 'object') OVERRIDES = map;
+  } catch (e) {}
+}
+
 export function audioUrl(id, repo, mirror) {
+  if (OVERRIDES[id]) return OVERRIDES[id];
   // Некоторые треки лежат в других репозиториях: тогда в поле репозитория готовая ссылка.
   if (typeof repo === 'string' && /^https?:/.test(repo)) return repo;
   const r = repoName(repo);
