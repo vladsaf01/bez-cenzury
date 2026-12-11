@@ -18,6 +18,8 @@ export default function TrackSheet({
   onGoArtist,
   onPickArtist,
   onToggleLike,
+  onShareLink,
+  onShareFile,
   onAddToLiked,
   onAddToFolder,
   onNewFolder,
@@ -97,6 +99,14 @@ export default function TrackSheet({
             , _jsxs('button', { className: "mi", onClick: () => onView('folders'), children: [
               _jsx('span', { className: "mi-t", children: "Добавить в плейлист"  })
               , _jsx(Icon, { name: "list", size: 19,} )
+            ]})
+            , _jsxs('button', { className: "mi", onClick: () => onShareLink(track), children: [
+              _jsx('span', { className: "mi-t", children: "Поделиться ссылкой" })
+              , _jsx(Icon, { name: "share", size: 19,} )
+            ]})
+            , _jsxs('button', { className: "mi", onClick: () => onShareFile(track), children: [
+              _jsx('span', { className: "mi-t", children: "Поделиться файлом" })
+              , _jsx(Icon, { name: "queue", size: 19,} )
             ]})
             , _jsxs('button', { className: "mi", onClick: () => onToggleLike(track), children: [
               _jsx('span', { className: "mi-t", children: liked ? 'Убрать из «Мне нравится»' : 'Нравится'})

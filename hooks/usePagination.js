@@ -3,13 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LIMIT } from '../constants.js';
 
 export function usePagination(visible, listKey) {
-  const [more, setMore] = useState({ key: '', n: LIMIT });
-  const limit = more.key === listKey ? more.n : LIMIT;
+  // Сколько показано — помним для каждого списка: возврат из артиста не сбрасывает позицию.
+  const [more, setMore] = useState({});
+  const limit = more[listKey] || LIMIT;
   const shown = visible.slice(0, limit);
   const bottomRef = useRef(null);
 
   const loadMore = useCallback(() => {
-    setMore((prev) => ({ key: listKey, n: (prev.key === listKey ? prev.n : LIMIT) + LIMIT }));
+    setMore((prev) => ({ ...prev, [listKey]: (prev[listKey] || LIMIT) + LIMIT }));
   }, [listKey]);
 
   useEffect(() => {

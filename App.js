@@ -15,6 +15,10 @@ import { useLongPress } from './hooks/useLongPress.js';
 import { usePagination } from './hooks/usePagination.js';
 import { usePlayer } from './hooks/usePlayer.js';
 import { useVisible } from './hooks/useVisible.js';
+import { shareFile, shareLink } from './share.js';
+import { loadOverrides } from './meta.js';
+
+loadOverrides();
 import ArtistDirectory from './ui/ArtistDirectory.js';
 import FolderSheet from './ui/FolderSheet.js';
 import HomeScreen from './ui/HomeScreen.js';
@@ -25,8 +29,6 @@ import PlayerBar from './ui/PlayerBar.js';
 import PlayerScreen from './ui/PlayerScreen.js';
 import TrackList from './ui/TrackList.js';
 import TrackSheet from './ui/TrackSheet.js';
-import { loadOverrides } from './meta.js';
-loadOverrides();
 
 // Заказы из сети: что попросил и когда. Старше шести часов не показываем.
 const readOrders = () => {
@@ -96,6 +98,22 @@ export default function App() {
 
   const openMenu = (t) => setMenu({ track: t, view: 'main' });
 
+  // Поделиться: ссылка или сам файл через системный шит.
+  const shareTrackLink = async (t) => {
+    setMenu(null);
+    const r = await shareLink(t);
+    if (r === 'copy') setNotice('Ссылка на трек скопирована');
+    else if (r === 'fail') setNotice('Не удалось поделиться ссылкой');
+  };
+  const shareTrackFile = async (t) => {
+    setMenu(null);
+    setNotice('Готовлю файл…');
+    const r = await shareFile(t);
+    if (r === 'download') setNotice('Файл сохранён в «Файлы»');
+    else if (r === 'fail') setNotice('Не удалось взять файл — попробуй ещё раз');
+    else setNotice('');
+  };
+
   const library = useLibrary(extra);
   const { local, refreshLocal } = useLocalMedia();
   // Скачанное из сети тоже должно находиться по id: лайки и папки хранят только номер.
@@ -132,6 +150,24 @@ export default function App() {
     onNotice: setNotice,
   });
   const { now, playing, cached, busyCache, idbOk, toggleCache } = player;
+
+  // Ссылка вида #t=<id> открывает приложение сразу на этом треке.
+  const linkOpened = useRef(false);
+  useEffect(() => {
+    if (linkOpened.current) return;
+    const m = String(window.location.hash || '').match(/^#t=(\d+)/);
+    if (!m) {
+      linkOpened.current = true;
+      return;
+    }
+    const t = lib.byId.get(m[1]);
+    if (!t) return;
+    linkOpened.current = true;
+    player.play(t);
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch (e) {}
+  }, [lib.byId]);
 
   const view = useVisible({
     library: lib,
@@ -538,6 +574,8 @@ export default function App() {
           onGoArtist: goArtist,
           onPickArtist: pickArtist,
           onToggleLike: likeFromMenu,
+          onShareLink: shareTrackLink,
+          onShareFile: shareTrackFile,
           onAddToLiked: addToLiked,
           onAddToFolder: addToFolderAndClose,
           onNewFolder: (t) => {
