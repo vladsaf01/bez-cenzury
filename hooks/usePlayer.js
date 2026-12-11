@@ -1,9 +1,9 @@
- function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; }// Плеер и оффлайн-кэш: звук, очередь, скачивание. Живёт отдельно от экранов.
+// Плеер и оффлайн-кэш: звук, очередь, скачивание. Живёт отдельно от экранов.
 import { useEffect, useRef, useState } from 'react';
 import { KEEP } from '../constants.js';
 import { isLocal, plural } from '../format.js';
 import { cacheApi } from '../store.js';
-import { cacheTrack, download, grabCover, playable } from './playerSource.js';
+import { cacheTrack, download, grabCover, playable, typedBlob } from './playerSource.js';
 
 // visibleRef — список, из которого листается «следующий», на момент клика.
 export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
@@ -124,13 +124,13 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     }
     grabCover(t[0], blob);
 
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(await typedBlob(blob));
     urls.current.set(t[0], { url, disk });
     const keys = [...urls.current.keys()];
     while (keys.length > KEEP) {
       const old = keys.shift();
       const rec = urls.current.get(old);
-      if (rec && rec.url !== _optionalChain([audio, 'access', _ => _.current, 'optionalAccess', _2 => _2.src])) URL.revokeObjectURL(rec.url);
+      if (rec && rec.url !== audio.current?.src) URL.revokeObjectURL(rec.url);
       urls.current.delete(old);
     }
     if (!disk && idbOk) {

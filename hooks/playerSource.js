@@ -5,15 +5,47 @@ import { hasCover, rememberCover } from '../cover.js';
 
 // Файл проверяем на отдельном плеере, пока он никуда не вставлен: ошибка
 // такого элемента не всплывает до window и не считается сбоем приложения.
+//
+// iOS не играет Blob с типом application/octet-stream (с сервера он приходит
+// именно таким, плюс nosniff): WebKit отвечает «источник не поддерживается».
+// Поэтому тип определяем по первым байтам и оборачиваем файл в правильный MIME.
+export async function typedBlob(blob) {
+  if (!blob || !blob.size) return blob;
+  if (/^audio\//.test(blob.type || '')) return blob;
+  let head = new Uint8Array(0);
+  try {
+    head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  } catch (e) {
+    return blob;
+  }
+  const ascii = (from, to) => {
+    let out = '';
+    for (let i = from; i < to && i < head.length; i++) out += String.fromCharCode(head[i]);
+    return out;
+  };
+  let type = '';
+  if (ascii(4, 8) === 'ftyp') type = 'audio/mp4';
+  else if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) type = 'audio/mpeg'; // ID3
+  else if (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) type = 'audio/mpeg'; // кадр MP3
+  else if (ascii(0, 4) === 'OggS') type = 'audio/ogg';
+  else if (ascii(0, 4) === 'fLaC') type = 'audio/flac';
+  if (!type) return blob;
+  try {
+    return new Blob([blob], { type });
+  } catch (e) {
+    return blob;
+  }
+}
+
 export function playable(blob) {
-  return new Promise((resolve) => {
+  return new Promise(async (resolve) => {
     if (!blob || !blob.size) {
       resolve(false);
       return;
     }
     let url = '';
     try {
-      url = URL.createObjectURL(blob);
+      url = URL.createObjectURL(await typedBlob(blob));
     } catch (e) {
       resolve(false);
       return;
