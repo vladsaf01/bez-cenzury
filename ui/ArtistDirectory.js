@@ -1,0 +1,83 @@
+import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";// Список исполнителей: закреплённые сверху, алфавитный указатель справа.
+import { useRef } from 'react';
+import { letter } from '../format.js';
+import { tileFor } from '../cover.js';
+
+// Все цифры — одна группа «#», иначе указатель распухает.
+const group = (name) => (/[0-9]/.test(letter(name)) ? '#' : letter(name));
+
+function ArtistRow({ name, count, onClick }) {
+  return (
+    _jsxs('button', { className: "arow", 'data-letter': group(name), onClick: onClick, children: [
+      _jsx('span', { className: "atile", style: { background: tileFor(name) }, children: 
+        letter(name)
+      })
+      , _jsx('span', { className: "aname", children: name})
+      , _jsx('span', { className: "acount", children: count})
+    ]})
+  );
+}
+
+export default function ArtistDirectory({ first, rest, onPick }) {
+  const items = [...first, ...rest];
+  // Указатель — по алфавитному списку: закреплённые идут сверху и в него не входят.
+  const letters = [...new Set(rest.map(([name]) => group(name)))];
+  const scrubRef = useRef(null);
+  const dragging = useRef(false);
+
+  const pickAt = (clientY) => {
+    const el = scrubRef.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    const k = Math.max(0, Math.min(letters.length - 1, Math.floor(((clientY - box.top) / box.height) * letters.length)));
+    const hit = document.querySelector(`.list .arow[data-letter="${letters[k]}"]`);
+    if (hit) hit.scrollIntoView({ block: 'start' });
+  };
+
+  const groups = [
+    first.length ? { title: 'Закреплённые', items: first } : null,
+    { title: first.length ? 'Все остальные' : null, items: rest },
+  ].filter(Boolean);
+
+  return (
+    _jsxs(_Fragment, { children: [
+      groups.map((g) => (
+        _jsxs('div', { children: [
+          g.title && _jsx('div', { className: "group", children: g.title})
+          , g.items.map(([name, n]) => (
+            _jsx(ArtistRow, { name: name, count: n, onClick: () => onPick(name),}, name )
+          ))
+        ]}, g.title || 'rest')
+      ))
+
+      , items.length === 0 && _jsx('p', { className: "hint", children: "Такого исполнителя в базе нет."    })
+
+      , letters.length > 10 && (
+        _jsx('div', {
+          className: "scrub",
+          ref: scrubRef,
+          onPointerDown: (e) => {
+            dragging.current = true;
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch (err) {}
+            pickAt(e.clientY);
+          },
+          onPointerMove: (e) => {
+            if (dragging.current) pickAt(e.clientY);
+          },
+          onPointerUp: () => {
+            dragging.current = false;
+          },
+          onPointerCancel: () => {
+            dragging.current = false;
+          },
+ children: 
+          letters.map((l) => (
+            _jsx('span', { children: l}, l)
+          ))
+        })
+      )
+    ]})
+  );
+}

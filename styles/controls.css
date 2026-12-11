@@ -1,0 +1,155 @@
+/* --- полоса действий над списком --- */
+
+.listbar {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px 10px;
+}
+.playall {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.playall:active {
+  opacity: 0.75;
+}
+.pa-ic {
+  font-size: 11px;
+  color: var(--accent);
+}
+.pa-n {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink2);
+  font-weight: 500;
+}
+.ghost {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.ghost:active {
+  opacity: 0.75;
+}
+.openall {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 12px);
+  margin: 2px 6px 10px;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.openall .chev {
+  margin-left: auto;
+  color: var(--ink2);
+}
+
+/* --- алфавитный указатель --- */
+
+.scrub {
+  position: fixed;
+  right: 1px;
+  top: 150px;
+  bottom: 96px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  width: 22px;
+  padding: 4px 0;
+  touch-action: none;
+  color: var(--ink2);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.scrub span {
+  line-height: 1;
+  opacity: 0.75;
+}
+
+/* --- метки «есть / нет» в плейлисте Яндекса --- */
+
+.mark {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.mark.ok {
+  background: rgba(29, 185, 84, 0.16);
+  color: #1db954;
+}
+.mark.no {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink2);
+}
+.row.missing .row-title {
+  color: var(--ink2);
+}
+.row.missing .cover {
+  opacity: 0.45;
+}
+.row.missing {
+  opacity: 0.75;
+}
+
+/* --- ±15 секунд в плеере --- */
+
+.ps-jump {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ps-jump:active {
+  opacity: 0.7;
+}
+.ps-controls {
+  gap: 10px;
+}
+
+.toast.notice-toast {
+  background: rgba(44, 44, 50, 0.96);
+}
+
+/* строка не должна прятаться под шапкой при переходе по указателю */
+.arow {
+  scroll-margin-top: 96px;
+}
+/* указатель: подложка, чтобы не путался с цифрами справа */
+.scrub {
+  width: 26px;
+  padding: 8px 0;
+  right: 2px;
+  border-radius: 10px;
+  background: rgba(20, 20, 24, 0.42);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* на экране исполнителей строки не залезают под указатель */
+.arow {
+  padding-right: 26px;
+}

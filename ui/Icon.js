@@ -1,0 +1,25 @@
+import {jsx as _jsx} from "react/jsx-runtime";// Иконки плеера и меню — одним SVG-путём каждая.
+const ICONS = {
+  play: 'M8 5v14l11-7z',
+  pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
+  prev: 'M6 5h2v14H6zM20 5v14l-11-7z',
+  next: 'M16 5h2v14h-2zM4 5l11 7-11 7z',
+  skip: 'M4 5l10 7-10 7zM16 5h2v14h-2z',
+  queue: 'M4 6h12v2H4zM4 10h12v2H4zM4 14h8v2H4zM18 9v6l-4-3z',
+  plus: 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
+  mic: 'M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z',
+  list: 'M4 6h16v2H4zM4 10h16v2H4zM4 14h10v2H4z',
+  heart:
+    'M12 21s-7.5-4.6-9.5-8.4C.7 9.4 2.6 6 6 6c2 0 3.2 1 2.5 1.6C9.3 6.4 10.4 6 12 6s2.7.4 3.5 1.6C14.8 7 16 6 18 6c3.4 0 5.3 3.4 3.5 6.8C19.5 16.4 12 21 12 21z',
+  close: 'M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
+  edit: 'M4 17.2V20h2.8L17 9.8 14.2 7 4 17.2zM19.7 7.3a1 1 0 0 0 0-1.4l-1.6-1.6a1 1 0 0 0-1.4 0l-1.4 1.4L18.3 8.6l1.4-1.3z',
+  trash: 'M9 3h6l1 2h4v2H4V5h4l1-2zM6 8h12l-1 12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 8zm4 3v9h2v-9h-2zm4 0v9h2v-9h-2z',
+};
+
+export default function Icon({ name, size = 22 }) {
+  return (
+    _jsx('svg', { viewBox: "0 0 24 24"   , width: size, height: size, fill: "currentColor", 'aria-hidden': "true", children: 
+      _jsx('path', { d: ICONS[name],} )
+    })
+  );
+}

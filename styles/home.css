@@ -1,0 +1,102 @@
+/* --- главная --- */
+
+.hero {
+  padding: 6px 16px 2px;
+}
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+.hero h1 {
+  margin: 2px 0 0;
+  font-size: 32px;
+  letter-spacing: -0.6px;
+  font-weight: 750;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 16px 6px;
+  width: calc(100% - 32px);
+  height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+}
+.pill:active {
+  opacity: 0.85;
+}
+.pill-ic {
+  font-size: 17px;
+}
+
+.tiles {
+  padding: 6px 0 0;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.tile:active {
+  background: var(--card);
+}
+.tile-ic {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+}
+.tile-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tile-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.tile-sub {
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.chev {
+  color: var(--ink2);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.notice {
+  margin: 14px 16px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+

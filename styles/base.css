@@ -1,0 +1,60 @@
+:root {
+  --bg: #ffffff;
+  --card: #f2f2f5;
+  --ink: #0b0b0f;
+  --ink2: #8a8a94;
+  --line: #e6e6eb;
+  --accent: #7c3aed;
+  --accent-ink: #ffffff;
+  --danger: #d92b2b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --card: #1c1c1e;
+    --ink: #ffffff;
+    --ink2: #8e8e93;
+    --line: #232326;
+    --accent: #a274ff;
+    --accent-ink: #14091f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, system-ui, sans-serif;
+  /* Долгое нажатие на трек открывает наше меню, а не системное «Скопировать / Найти / Перевести». */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Поля ввода остаются обычными: в них текст надо выделять и править. */
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen {
+  flex: 1;
+  padding-bottom: 112px;
+}
+
