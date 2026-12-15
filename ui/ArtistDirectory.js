@@ -2,13 +2,27 @@ import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runti
 import { useRef } from 'react';
 import { letter } from '../format.js';
 import { tileFor } from '../cover.js';
+import { useLongPress } from '../hooks/useLongPress.js';
 
 // Все цифры — одна группа «#», иначе указатель распухает.
 const group = (name) => (/[0-9]/.test(letter(name)) ? '#' : letter(name));
 
-function ArtistRow({ name, count, onClick }) {
+function ArtistRow({ name, count, onClick, onDown, onUp, onLong }) {
   return (
-    _jsxs('button', { className: "arow", 'data-letter': group(name), onClick: onClick, children: [
+    _jsxs('button', {
+      className: "arow",
+      'data-letter': group(name),
+      'data-name': name,
+      onClick: onClick,
+      onPointerDown: onDown,
+      onPointerUp: onUp,
+      onPointerLeave: onUp,
+      onPointerCancel: onUp,
+      onContextMenu: (e) => {
+        e.preventDefault();
+        onLong();
+      },
+ children: [
       _jsx('span', { className: "atile", style: { background: tileFor(name) }, children: 
         letter(name)
       })
@@ -18,8 +32,14 @@ function ArtistRow({ name, count, onClick }) {
   );
 }
 
-export default function ArtistDirectory({ first, rest, onPick }) {
+export default function ArtistDirectory({ first, rest, onPick, onLongPress }) {
   const items = [...first, ...rest];
+  // Долгое нажатие открывает меню исполнителя; тап, который его закрыл, не открывает экран.
+  const press = useLongPress((name) => onLongPress && onLongPress(name));
+  const tap = (name) => {
+    if (press.wasLong()) return;
+    onPick(name);
+  };
   // Указатель — по алфавитному списку: закреплённые идут сверху и в него не входят.
   const letters = [...new Set(rest.map(([name]) => group(name)))];
   const scrubRef = useRef(null);
@@ -45,7 +65,15 @@ export default function ArtistDirectory({ first, rest, onPick }) {
         _jsxs('div', { children: [
           g.title && _jsx('div', { className: "group", children: g.title})
           , g.items.map(([name, n]) => (
-            _jsx(ArtistRow, { name: name, count: n, onClick: () => onPick(name),}, name )
+            _jsx(ArtistRow, {
+
+              name: name,
+              count: n,
+              onClick: () => tap(name),
+              onDown: () => press.onDown(name),
+              onUp: press.onUp,
+              onLong: () => onLongPress && onLongPress(name),}, name
+            )
           ))
         ]}, g.title || 'rest')
       ))

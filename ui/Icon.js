@@ -15,6 +15,9 @@ const ICONS = {
   edit: 'M4 17.2V20h2.8L17 9.8 14.2 7 4 17.2zM19.7 7.3a1 1 0 0 0 0-1.4l-1.6-1.6a1 1 0 0 0-1.4 0l-1.4 1.4L18.3 8.6l1.4-1.3z',
   trash: 'M9 3h6l1 2h4v2H4V5h4l1-2zM6 8h12l-1 12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 8zm4 3v9h2v-9h-2zm4 0v9h2v-9h-2z',
   share: 'M12 3l4 4h-3v6h-2V7H8l4-4zM5 10h3v2H7v9h10v-9h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z',
+  pin: 'M16 12V4h1V2H7v2h1v8l-2 2v2h5v6h2v-6h5v-2z',
+  up: 'M12 4l8 8h-5v8H9v-8H4z',
+  down: 'M12 20l-8-8h5V4h6v8h5z',
 };
 
 export default function Icon({ name, size = 22 }) {

@@ -161,6 +161,9 @@
 .mi:active {
   background: rgba(128, 128, 128, 0.16);
 }
+.mi:disabled {
+  opacity: 0.35;
+}
 .mi-t {
   flex: 1;
   min-width: 0;

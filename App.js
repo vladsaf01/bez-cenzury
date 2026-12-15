@@ -4,7 +4,7 @@ import { EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC, RAND_KEY, RECENT } from '
 import { YANDEX_IDS, YANDEX_ALL } from './data.js';
 import { parts, plural, randomInt, tracks } from './format.js';
 import { readList, readTracks } from './storage.js';
-import { emptyHint, screenTitle } from './library.js';
+import { emptyHint, pinOrder, screenTitle } from './library.js';
 import { useBaseSync } from './hooks/useBaseSync.js';
 import { useEdgeSwipe } from './hooks/useEdgeSwipe.js';
 import { useFolders } from './hooks/useFolders.js';
@@ -13,6 +13,7 @@ import { useLibrary } from './hooks/useLibrary.js';
 import { useLocalMedia } from './hooks/useLocalMedia.js';
 import { useLongPress } from './hooks/useLongPress.js';
 import { usePagination } from './hooks/usePagination.js';
+import { usePins } from './hooks/usePins.js';
 import { usePlayer } from './hooks/usePlayer.js';
 import { useVisible } from './hooks/useVisible.js';
 import { shareFile, shareLink } from './share.js';
@@ -20,6 +21,7 @@ import { loadOverrides } from './meta.js';
 
 loadOverrides();
 import ArtistDirectory from './ui/ArtistDirectory.js';
+import ArtistSheet from './ui/ArtistSheet.js';
 import FolderSheet from './ui/FolderSheet.js';
 import HomeScreen from './ui/HomeScreen.js';
 import ListBar from './ui/ListBar.js';
@@ -74,20 +76,32 @@ export default function App() {
   const [orderOpen, setOrderOpen] = useState(false);
   const [orders, setOrders] = useState(readOrders);
   const barCoverRef = useRef(null);
+  // Исполнитель, из которого только что вышли: его строку поднимаем в верх списка.
+  const backTo = useRef(null);
 
   // Данные, которые растут: догруженные из базы треки и «Что нового».
   const [extra, setExtra] = useState(() => readTracks(EXTRA_KEY));
   const [news, setNews] = useState(() => readList(NEWS_KEY));
 
+  const saveScroll = () => {
+    try {
+      scrollPos.current.set(`${screen}|${query}|${artist}|${folderId}`, window.scrollY || 0);
+    } catch (e) {}
+  };
+
   const go = (name) => {
+    saveScroll();
     setQuery('');
     setScreen(name);
     if (name === 'downloaded') refreshLocal();
   };
 
   const back = () => {
+    saveScroll();
     setQuery('');
     if (screen === 'artist') {
+      // Возвращаясь из исполнителя, ставим его строку в самый верх экрана.
+      backTo.current = artist;
       setScreen('artists');
       setArtist(null);
       return;
@@ -126,6 +140,11 @@ export default function App() {
   const { likes, liked, toggleLike } = useLikes(YANDEX_IDS);
   const { folders, newFolder, renameFolder, deleteFolder, addToFolder, removeFromFolder } =
     useFolders(setNotice);
+  // Закреплённые исполнители: список и порядок пользователь задаёт сам.
+  const { pins, pinned, pin, unpin, move } = usePins(setNotice);
+  const pinsShown = useMemo(() => pinOrder(lib.unique, pins), [lib.unique, pins]);
+  const artistCounts = useMemo(() => new Map(lib.allArtists), [lib.allArtists]);
+  const [artistMenu, setArtistMenu] = useState(null);
 
   // Запоминаем открытый экран: перезагрузка не должна выбрасывать на главную.
   useEffect(() => {
@@ -179,8 +198,50 @@ export default function App() {
     folderId,
     cached,
     news,
+    pins: pinsShown,
     local,
   });
+
+  // Позиция прокрутки каждого списка: возвращаемся туда, где были.
+  const scrollPos = useRef(new Map());
+  useEffect(() => {
+    // Вышли из исполнителя — его строка встаёт в верх экрана.
+    const name = backTo.current;
+    if (screen === 'artists' && name) {
+      backTo.current = null;
+      scrollPos.current.delete(view.listKey);
+      const row = () => [...document.querySelectorAll('.arow')].find((el) => el.dataset.name === name);
+      let tries = 0;
+      const step = () => {
+        const el = row();
+        if (el) {
+          el.scrollIntoView({ block: 'start' });
+          // Список дорисовывается — доводим, пока строка не встанет ровно.
+          // Отступ сверху задан в CSS (scroll-margin-top), его и держим.
+          const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+          if (Math.abs(el.getBoundingClientRect().top - margin) > 4 && tries++ < 12) setTimeout(step, 60);
+          return;
+        }
+        if (tries++ < 60) setTimeout(step, 40);
+      };
+      setTimeout(step, 0);
+      return;
+    }
+    const y = scrollPos.current.get(view.listKey) || 0;
+    if (!y) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    // Список дорисовывается порциями — доводим прокрутку, пока высота не позволит.
+    const start = performance.now();
+    const tick = () => {
+      window.scrollTo(0, y);
+      if (Math.abs(window.scrollY - y) <= 2) return;
+      if (performance.now() - start > 4000) return;
+      setTimeout(tick, 50);
+    };
+    requestAnimationFrame(tick);
+  }, [view.listKey]);
   visibleRef.current = view.visible;
 
   const { shown, limit, loadMore, bottomRef, hasMore } = usePagination(view.visible, view.listKey);
@@ -285,6 +346,7 @@ export default function App() {
     }
     if (names[0]) {
       setArtist(names[0]);
+      saveScroll();
       setScreen('artist');
       setQuery('');
       setMenu(null);
@@ -292,6 +354,7 @@ export default function App() {
   };
 
   const pickArtist = (name) => {
+    saveScroll();
     setArtist(name);
     setScreen('artist');
     setQuery('');
@@ -437,7 +500,12 @@ export default function App() {
           )
 
           , screen === 'artists' && (
-            _jsx(ArtistDirectory, { first: view.visibleArtists.first, rest: view.visibleArtists.rest, onPick: pickArtist,} )
+            _jsx(ArtistDirectory, {
+              first: view.visibleArtists.first,
+              rest: view.visibleArtists.rest,
+              onPick: pickArtist,
+              onLongPress: setArtistMenu,}
+            )
           )
 
           , screen !== 'artists' && (
@@ -549,6 +617,32 @@ export default function App() {
             } else {
               setFolderMenu(false);
             }
+          },}
+        )
+      )
+
+      , artistMenu && (
+        _jsx(ArtistSheet, {
+          name: artistMenu,
+          count: artistCounts.get(artistMenu) || 0,
+          pinned: pinned.has(artistMenu),
+          pos: pinsShown.indexOf(artistMenu),
+          total: pinsShown.length,
+          onClose: () => setArtistMenu(null),
+          onPin: () => {
+            pin(artistMenu);
+            setArtistMenu(null);
+          },
+          onUnpin: () => {
+            unpin(artistMenu);
+            setArtistMenu(null);
+          },
+          onUp: () => move(artistMenu, -1),
+          onDown: () => move(artistMenu, 1),
+          onOpen: () => {
+            const name = artistMenu;
+            setArtistMenu(null);
+            pickArtist(name);
           },}
         )
       )

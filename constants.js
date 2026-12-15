@@ -1,6 +1,6 @@
 // Константы приложения: база треков, ключи localStorage и лимиты.
-import lib from './index.data.js';
-import extraLib from './extra.data.js';
+import lib from "./index.data.js";
+import extraLib from "./extra.data.js";
 
 export const BASE = [...lib.t, ...extraLib].sort((a, b) =>
   (a[1] || '').toLowerCase().localeCompare((b[1] || '').toLowerCase(), 'ru'),
@@ -26,7 +26,9 @@ export const LOCAL_REPO = -2;
 // Куда приложение отправляет заказы, а задача на телефоне их забирает.
 export { ORDER_TOPIC } from './topic.js';
 export const ORDERS_KEY = 'bez-cenzury.orders.v1';
+export const PINS_KEY = 'bez-cenzury.pins.v1';
 
+// Стартовый набор закреплённых: дальше список живёт в PINS_KEY и его можно менять.
 export const PINNED = [
   'Три дня дождя',
   'MORGENSHTERN',

@@ -1,5 +1,5 @@
 // Логика над библиотекой: сборка списка треков, артисты, что показать на экране.
-import { BASE, HIDDEN, PINNED } from './constants.js';
+import { BASE, HIDDEN } from './constants.js';
 import { idIn, inArtist, matches, norm, parts } from './format.js';
 
 const byArtist = (a, b) => (a[1] || '').toLowerCase().localeCompare((b[1] || '').toLowerCase(), 'ru');
@@ -38,13 +38,9 @@ export function collectArtists(tracks) {
   return [...count.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru'));
 }
 
-export function pinnedSet(tracks) {
-  const set = new Set();
-  for (const name of PINNED) {
-    if (HIDDEN.includes(name)) continue;
-    if (tracks.some((t) => inArtist(t, name))) set.add(name);
-  }
-  return set;
+// Закреплённые, которых нет в базе, в список не тянем: строка была бы пустой.
+export function pinOrder(tracks, pins) {
+  return pins.filter((name) => !HIDDEN.includes(name) && tracks.some((t) => inArtist(t, name)));
 }
 
 export function splitArtist(tracks, artist) {
@@ -58,12 +54,14 @@ export function splitArtist(tracks, artist) {
   return { solo, shared };
 }
 
-export function orderArtists(allArtists, query, pinned) {
+// pins — массив имён в том порядке, в каком их расставил пользователь.
+export function orderArtists(allArtists, query, pins) {
   const list = query ? allArtists.filter(([n]) => matches(n, query)) : allArtists;
+  const rank = new Map(pins.map((name, i) => [name, i]));
   const first = [];
   const rest = [];
-  for (const entry of list) (pinned.has(entry[0]) ? first : rest).push(entry);
-  first.sort((a, b) => PINNED.indexOf(a[0]) - PINNED.indexOf(b[0]));
+  for (const entry of list) (rank.has(entry[0]) ? first : rest).push(entry);
+  first.sort((a, b) => rank.get(a[0]) - rank.get(b[0]));
   return { first, rest };
 }
 

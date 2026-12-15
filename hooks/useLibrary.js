@@ -1,7 +1,7 @@
 // Библиотека целиком: база, догруженные треки, дубли, артисты.
 import { useMemo } from 'react';
 import { SEED_IDS } from '../data.js';
-import { buildById, buildTracks, collectArtists, dedupeTracks, pinnedSet } from '../library.js';
+import { buildById, buildTracks, collectArtists, dedupeTracks } from '../library.js';
 
 export function useLibrary(extra) {
   // extra — треки, догруженные из базы; BASE лежит в constants.js.
@@ -10,8 +10,7 @@ export function useLibrary(extra) {
   // byId строится по всем: скрытый дубль из папки или лайков должен находиться.
   const byId = useMemo(() => buildById(tracks), [tracks]);
   const allArtists = useMemo(() => collectArtists(unique), [unique]);
-  const pinned = useMemo(() => pinnedSet(unique), [unique]);
   const yandexCount = useMemo(() => SEED_IDS.filter((id) => byId.has(id)).length, [byId]);
 
-  return { tracks, unique, byId, allArtists, pinned, yandexCount };
+  return { tracks, unique, byId, allArtists, yandexCount };
 }

@@ -1,4 +1,4 @@
-// Плеер и оффлайн-кэш: звук, очередь, скачивание. Живёт отдельно от экранов.
+ function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; }// Плеер и оффлайн-кэш: звук, очередь, скачивание. Живёт отдельно от экранов.
 import { useEffect, useRef, useState } from 'react';
 import { KEEP } from '../constants.js';
 import { isLocal, plural } from '../format.js';
@@ -130,7 +130,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     while (keys.length > KEEP) {
       const old = keys.shift();
       const rec = urls.current.get(old);
-      if (rec && rec.url !== audio.current?.src) URL.revokeObjectURL(rec.url);
+      if (rec && rec.url !== _optionalChain([audio, 'access', _ => _.current, 'optionalAccess', _2 => _2.src])) URL.revokeObjectURL(rec.url);
       urls.current.delete(old);
     }
     if (!disk && idbOk) {

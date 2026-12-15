@@ -3,8 +3,8 @@ import { useMemo } from 'react';
 import { SEED_IDS, YANDEX_ALL } from '../data.js';
 import { orderArtists, pickVisible, splitArtist } from '../library.js';
 
-export function useVisible({ library, screen, artist, query, likes, folders, folderId, cached, news, local = [] }) {
-  const { unique, byId, allArtists, pinned } = library;
+export function useVisible({ library, screen, artist, query, likes, folders, folderId, cached, news, pins = [], local = [] }) {
+  const { unique, byId, allArtists } = library;
 
   const visible = useMemo(
     () =>
@@ -30,7 +30,7 @@ export function useVisible({ library, screen, artist, query, likes, folders, fol
     () => (screen === 'artist' && artist ? splitArtist(unique, artist) : null),
     [screen, artist, unique],
   );
-  const visibleArtists = useMemo(() => orderArtists(allArtists, query, pinned), [allArtists, query, pinned]);
+  const visibleArtists = useMemo(() => orderArtists(allArtists, query, pins), [allArtists, query, pins]);
 
   // Смена экрана или поиска начинает список заново.
   const listKey = `${screen}|${query}|${artist}|${folderId}`;
