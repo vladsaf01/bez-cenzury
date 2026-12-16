@@ -5,12 +5,41 @@ import { isLocal, plural } from '../format.js';
 import { cacheApi } from '../store.js';
 import { cacheTrack, download, grabCover, playable, typedBlob } from './playerSource.js';
 
-// Случайный трек из списка, по возможности не тот же, что играет сейчас.
-const randomTrack = (list, exceptId) => {
-  if (!list.length) return null;
-  const pool = list.length > 1 && exceptId ? list.filter((t) => t[0] !== exceptId) : list;
-  const from = pool.length ? pool : list;
-  return from[Math.floor(Math.random() * from.length)];
+const orderKey = (arr) => (arr || []).map((t) => t[0]).join('|');
+
+const shuffleInPlace = (arr) => {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+};
+
+// Один перемешанный порядок списка. keepFirst ставит текущий трек первым,
+// чтобы «Предыдущий» возвращал на уже сыгранный; prev не даёт повторить прежний порядок.
+const makeShuffledOrder = (list, { keepFirst, avoidFirst, prev } = {}) => {
+  const prevKey = prev ? orderKey(prev) : null;
+  const build = () => {
+    let out = shuffleInPlace(list.slice());
+    if (keepFirst) {
+      const cur = out.find((t) => t[0] === keepFirst);
+      if (cur) out = [cur, ...shuffleInPlace(out.filter((t) => t[0] !== keepFirst))];
+    }
+    if (avoidFirst && out.length > 1 && out[0][0] === avoidFirst && out[0][0] !== keepFirst) {
+      const j = 1 + Math.floor(Math.random() * (out.length - 1));
+      [out[0], out[j]] = [out[j], out[0]];
+    }
+    return out;
+  };
+  let out = build();
+  for (let n = 0; n < 24 && prevKey && out.length > 1 && orderKey(out) === prevKey; n++) {
+    out = build();
+  }
+  if (prevKey && out.length > 1 && orderKey(out) === prevKey) {
+    if (keepFirst && out.length > 2) [out[1], out[2]] = [out[2], out[1]];
+    else [out[0], out[1]] = [out[1], out[0]];
+  }
+  return out;
 };
 
 // visibleRef — список, из которого листается «следующий», на момент клика.
@@ -36,6 +65,12 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   const onEnded = useRef(null);
   // Снимок «Мне нравится» на момент запуска «Моей волны»: смена экранов его не меняет.
   const wavePool = useRef(null);
+  // Текущий перемешанный порядок и позиция в нём.
+  const orderRef = useRef([]);
+  const orderSourceRef = useRef('');
+  const orderPosRef = useRef(-1);
+  // Прежний порядок: при новом включении «Перемешать» он не должен повториться.
+  const lastShuffleRef = useRef(null);
 
   // Плеер живёт вне документа: ошибка загрузки файла тогда не всплывает до window,
   // и приложение не падает целиком, а просто показывает сообщение.
@@ -183,20 +218,47 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     if (seq === playSeq.current) setLoading(false);
   };
 
+  const sourceList = () => {
+    const wave = wavePool.current;
+    const source = wave && wave.length ? wave : visibleRef.current || [];
+    const playable = source.filter((t) => t[4] !== -1);
+    return playable.length ? playable : (tracks || []).filter((t) => t[4] !== -1);
+  };
+
+  const buildShuffleOrder = (list, firstId, avoidFirstId) => {
+    const order = makeShuffledOrder(list, {
+      keepFirst: firstId,
+      avoidFirst: avoidFirstId,
+      prev: lastShuffleRef.current,
+    });
+    orderRef.current = order;
+    orderSourceRef.current = orderKey(list);
+    const at = firstId ? order.findIndex((t) => t[0] === firstId) : -1;
+    orderPosRef.current = at;
+    lastShuffleRef.current = order;
+    return order;
+  };
+
   // Обычный выбор трека пользователем выводит из «Моей волны».
   const play = (t) => {
     wavePool.current = null;
+    if (shuffle) {
+      orderRef.current = [];
+      orderSourceRef.current = '';
+      orderPosRef.current = -1;
+    }
     return startTrack(t);
   };
 
-  // «Моя волна»: случайный выбор и дальнейший порядок только из снимка «Мне нравится».
+  // «Моя волна»: один перемешанный порядок из снимка «Мне нравится».
   const playWave = (pool) => {
     const list = (pool || []).filter((t) => t && t[4] !== -1);
     if (!list.length) return false;
     wavePool.current = list;
     setShuffle(true);
-    const first = randomTrack(list, now ? now[0] : null);
-    if (first) startTrack(first);
+    const order = buildShuffleOrder(list, null, now ? now[0] : null);
+    orderPosRef.current = 0;
+    if (order[0]) startTrack(order[0]);
     return true;
   };
 
@@ -217,17 +279,37 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
         return true;
       }
     }
-    const wave = wavePool.current;
-    const source = wave && wave.length ? wave : visibleRef.current || [];
-    const playableList = source.filter((t) => t[4] !== -1);
-    const list = playableList.length
-      ? playableList
-      : (tracks || []).filter((t) => t[4] !== -1);
+    const list = sourceList();
     if (!list.length) return false;
 
     if (shuffle) {
-      const next = randomTrack(list, now[0]);
+      const key = orderKey(list);
+      if (!orderRef.current.length || orderSourceRef.current !== key) {
+        const firstId = list.some((t) => t[0] === now[0]) ? now[0] : null;
+        buildShuffleOrder(list, firstId);
+      }
+      const order = orderRef.current;
+      let pos = order.findIndex((t) => t[0] === now[0]);
+      if (pos >= 0) orderPosRef.current = pos;
+      else pos = orderPosRef.current;
+      let j;
+      if (pos < 0) {
+        j = dir === 1 ? 0 : order.length - 1;
+      } else {
+        j = pos + dir;
+        if (j >= order.length) {
+          if (repeat === 'all') j = 0;
+          else if (dir === 1) return false;
+          else j = order.length - 1;
+        }
+        if (j < 0) {
+          if (repeat === 'all') j = order.length - 1;
+          else j = 0;
+        }
+      }
+      const next = order[j];
       if (!next) return false;
+      orderPosRef.current = j;
       startTrack(next);
       return true;
     }
@@ -254,7 +336,18 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     return true;
   };
 
-  const toggleShuffle = () => setShuffle((v) => !v);
+  const toggleShuffle = () => {
+    if (shuffle) {
+      setShuffle(false);
+      return;
+    }
+    setShuffle(true);
+    const list = sourceList();
+    if (list.length) {
+      const firstId = now && list.some((t) => t[0] === now[0]) ? now[0] : null;
+      buildShuffleOrder(list, firstId);
+    }
+  };
   const cycleRepeat = () =>
     setRepeat((v) => (v === 'off' ? 'all' : v === 'all' ? 'one' : 'off'));
 
