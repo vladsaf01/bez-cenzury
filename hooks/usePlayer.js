@@ -1,9 +1,9 @@
  function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; }// Плеер и оффлайн-кэш: звук, очередь, скачивание. Живёт отдельно от экранов.
 import { useEffect, useRef, useState } from 'react';
 import { KEEP } from '../constants.js';
-import { isLocal, plural } from '../format.js';
+import { isLocal, letter, plural } from '../format.js';
 import { cacheApi } from '../store.js';
-import { coverUrl } from '../cover.js';
+import { coverUrl, tileFor } from '../cover.js';
 import { cacheTrack, download, grabCover, playable, typedBlob } from './playerSource.js';
 
 const mediaSession = () => {
@@ -14,18 +14,54 @@ const mediaSession = () => {
   }
 };
 
+// Запасная обложка для шторки, если картинки у трека нет: 512×512 PNG
+// в цветах плитки с буквой — как у заглушек в списках.
+const fallbackArtwork = (track) => {
+  try {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const label = track[1] || track[2] || '?';
+    const gradient = tileFor(label);
+    const hsl = [...gradient.matchAll(/hsl\(\s*(\d+)\s+(\d+)%\s+(\d+)%\s*\)/g)].map(
+      (m) => `hsl(${m[1]}, ${m[2]}%, ${m[3]}%)`,
+    );
+    const g = ctx.createLinearGradient(0, 0, 512, 512);
+    g.addColorStop(0, hsl[0] || 'hsl(270, 62%, 46%)');
+    g.addColorStop(1, hsl[1] || hsl[0] || 'hsl(308, 68%, 28%)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 240px -apple-system, system-ui, sans-serif';
+    ctx.fillText(letter(label), 256, 272);
+    const url = canvas.toDataURL('image/png');
+    return /^data:image\/png/.test(url) ? url : null;
+  } catch (e) {
+    return null;
+  }
+};
+
 // Виджет блокировки iOS: название, исполнитель и обложка текущего трека.
 const setTrackMetadata = (track) => {
   try {
     const ms = mediaSession();
     if (!ms || !track) return;
-    const cover = coverUrl(track[0]);
+    const cover = coverUrl(track[0]) || fallbackArtwork(track);
     const data = {
       title: track[2] || '',
       artist: track[1] || '',
       album: 'Без цензуры',
     };
-    if (cover) data.artwork = [{ src: cover, sizes: '512x512' }];
+    if (cover) {
+      const art = { src: cover, sizes: '512x512' };
+      if (/^data:image\/png/.test(cover)) art.type = 'image/png';
+      data.artwork = [art];
+    }
     ms.metadata = typeof MediaMetadata === 'function' ? new MediaMetadata(data) : data;
   } catch (e) {}
 };
@@ -130,13 +166,6 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
         const run = actionsRef.current.step;
         if (run) run(1);
       });
-      bind('seekto', (details) => {
-        try {
-          const run = actionsRef.current.seek;
-          const to = details && typeof details.seekTime === 'number' ? details.seekTime : null;
-          if (run && to !== null && to >= 0) run(to);
-        } catch (e) {}
-      });
     } catch (e) {}
   };
 
@@ -151,7 +180,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       setError('');
     };
     const onPlaying = () => {
-      // Именно в этот момент iOS принимает prev/next вместо ±10 сек.
+      // Синхронно в событии playing: только так iOS принимает prev/next вместо ±10 сек.
       registerMediaActions();
     };
     const onPause = () => setPlaying(false);
@@ -192,20 +221,15 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     };
   }, []);
 
-  // Перерегистрируем действия при смене трека и старте/возобновлении воспроизведения.
-  useEffect(() => {
-    if (now) registerMediaActions();
-  }, [now]);
-
-  useEffect(() => {
-    if (playing) registerMediaActions();
-  }, [playing]);
-
   // Обложка приходит асинхронно — обновляем метаданные, когда она появилась.
   useEffect(() => {
     if (!now) return;
-    const update = () => setTrackMetadata(now);
-    update();
+    const update = (e) => {
+      try {
+        if (!e || e.detail === undefined || e.detail === now[0]) setTrackMetadata(now);
+      } catch (err) {}
+    };
+    setTrackMetadata(now);
     try {
       window.addEventListener('cover', update);
       return () => window.removeEventListener('cover', update);
@@ -319,7 +343,6 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       setFromCache(disk);
       a.src = url;
       await a.play();
-      registerMediaActions();
     } catch (e) {
       if (seq !== playSeq.current) return;
       const blocked = e && e.name === 'NotAllowedError';
