@@ -36,7 +36,11 @@ export default function HomeScreen({
           })
         })
         , _jsx('span', { className: "wave-title", children: "Моя волна" })
-        , _jsxs('span', { className: "wave-sub", children: ["просто рандом из "   , tracks(trackCount)]})
+        , _jsx('span', { className: "wave-sub", children: 
+          likedCount
+            ? `из «Мне нравится» · ${tracks(likedCount)}`
+            : 'сначала добавь треки в «Мне нравится»'
+        })
       ]})
 
       , newsCount > 0 && (

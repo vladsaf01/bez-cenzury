@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Экран-сборка: состояние, что показать, и связка модулей.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC, RAND_KEY, RECENT } from './constants.js';
+import { EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC } from './constants.js';
 import { YANDEX_IDS, YANDEX_ALL } from './data.js';
-import { parts, plural, randomInt, tracks } from './format.js';
+import { parts, plural, tracks } from './format.js';
 import { readList, readTracks } from './storage.js';
 import { emptyHint, pinOrder, screenTitle } from './library.js';
 import { useBaseSync } from './hooks/useBaseSync.js';
@@ -313,23 +313,17 @@ export default function App() {
   };
 
   const shuffle = () => {
-    const pool = view.visible.length >= 3 ? view.visible : lib.unique;
-    const recent = readList(RAND_KEY);
-    let t = pool[randomInt(pool.length)];
-    for (let i = 0; i < 40 && recent.includes(t[0]) && recent.length < pool.length; i++) {
-      t = pool[randomInt(pool.length)];
-    }
-    try {
-      localStorage.setItem(
-        RAND_KEY,
-        JSON.stringify([t[0], ...recent.filter((x) => x !== t[0])].slice(0, RECENT)),
+    // «Моя волна» идёт только по «Мне нравится» и только по играбельным трекам.
+    const pool = likes.map((id) => lib.byId.get(id)).filter((t) => t && t[4] !== -1);
+    if (!pool.length) {
+      setNotice(
+        likes.length
+          ? 'В «Мне нравится» нет доступных треков'
+          : 'В «Мне нравится» пока пусто — жми сердечко у трека',
       );
-    } catch (e) {}
-    if (now && now[0] === t[0] && pool.length > 1) {
-      shuffle();
       return;
     }
-    player.play(t);
+    player.playWave(pool);
   };
 
   const playAll = () => {
@@ -591,6 +585,10 @@ export default function App() {
           onPrev: () => player.step(-1),
           onNext: () => player.step(1),
           onToggle: player.toggle,
+          shuffle: player.shuffle,
+          repeat: player.repeat,
+          onToggleShuffle: player.toggleShuffle,
+          onCycleRepeat: player.cycleRepeat,
           onLike: () => toggleLike(now[0]),
           onCache: () => toggleCache(now),}
         )

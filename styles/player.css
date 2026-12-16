@@ -116,6 +116,35 @@
   gap: 26px;
   padding-top: 6px;
 }
+.ps-extras {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 0 2px;
+}
+.ps-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ps-pill:active {
+  opacity: 0.75;
+}
+.ps-pill.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
 
 .toast {
   position: fixed;

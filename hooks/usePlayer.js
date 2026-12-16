@@ -5,6 +5,14 @@ import { isLocal, plural } from '../format.js';
 import { cacheApi } from '../store.js';
 import { cacheTrack, download, grabCover, playable, typedBlob } from './playerSource.js';
 
+// Случайный трек из списка, по возможности не тот же, что играет сейчас.
+const randomTrack = (list, exceptId) => {
+  if (!list.length) return null;
+  const pool = list.length > 1 && exceptId ? list.filter((t) => t[0] !== exceptId) : list;
+  const from = pool.length ? pool : list;
+  return from[Math.floor(Math.random() * from.length)];
+};
+
 // visibleRef — список, из которого листается «следующий», на момент клика.
 export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   const [now, setNow] = useState(null);
@@ -19,11 +27,15 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   const [fromCache, setFromCache] = useState(false);
   const [queue, setQueue] = useState([]);
   const [cacheBytes, setCacheBytes] = useState(0);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState('off');
 
   const audio = useRef(null);
   const urls = useRef(new Map());
   const playSeq = useRef(0);
   const onEnded = useRef(null);
+  // Снимок «Мне нравится» на момент запуска «Моей волны»: смена экранов его не меняет.
+  const wavePool = useRef(null);
 
   // Плеер живёт вне документа: ошибка загрузки файла тогда не всплывает до window,
   // и приложение не падает целиком, а просто показывает сообщение.
@@ -142,7 +154,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     return { url, disk };
   };
 
-  const play = async (t) => {
+  const startTrack = async (t) => {
     const a = audio.current;
     if (!a) return;
     const seq = playSeq.current + 1;
@@ -171,6 +183,23 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     if (seq === playSeq.current) setLoading(false);
   };
 
+  // Обычный выбор трека пользователем выводит из «Моей волны».
+  const play = (t) => {
+    wavePool.current = null;
+    return startTrack(t);
+  };
+
+  // «Моя волна»: случайный выбор и дальнейший порядок только из снимка «Мне нравится».
+  const playWave = (pool) => {
+    const list = (pool || []).filter((t) => t && t[4] !== -1);
+    if (!list.length) return false;
+    wavePool.current = list;
+    setShuffle(true);
+    const first = randomTrack(list, now ? now[0] : null);
+    if (first) startTrack(first);
+    return true;
+  };
+
   const toggle = () => {
     const a = audio.current;
     if (!a || !now || loading) return;
@@ -179,21 +208,55 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   };
 
   const step = (dir) => {
-    if (!now) return;
+    if (!now) return false;
     if (dir === 1 && queue.length) {
       const nextUp = byId.get(queue[0]);
       setQueue(queue.slice(1));
-      if (nextUp) {
-        play(nextUp);
-        return;
+      if (nextUp && nextUp[4] !== -1) {
+        startTrack(nextUp);
+        return true;
       }
     }
-    const visible = (visibleRef.current || []).filter((t) => t[4] !== -1);
-    const list = visible.length ? visible : tracks;
+    const wave = wavePool.current;
+    const source = wave && wave.length ? wave : visibleRef.current || [];
+    const playableList = source.filter((t) => t[4] !== -1);
+    const list = playableList.length
+      ? playableList
+      : (tracks || []).filter((t) => t[4] !== -1);
+    if (!list.length) return false;
+
+    if (shuffle) {
+      const next = randomTrack(list, now[0]);
+      if (!next) return false;
+      startTrack(next);
+      return true;
+    }
+
     const i = list.findIndex((t) => t[0] === now[0]);
-    const next = list[(i + dir + list.length) % list.length];
-    if (next) play(next);
+    let j;
+    if (i < 0) {
+      j = dir === 1 ? 0 : list.length - 1;
+    } else {
+      j = i + dir;
+      if (j >= list.length) {
+        if (repeat === 'all') j = 0;
+        else if (dir === 1) return false;
+        else j = list.length - 1;
+      }
+      if (j < 0) {
+        if (repeat === 'all') j = list.length - 1;
+        else j = 0;
+      }
+    }
+    const next = list[j];
+    if (!next) return false;
+    startTrack(next);
+    return true;
   };
+
+  const toggleShuffle = () => setShuffle((v) => !v);
+  const cycleRepeat = () =>
+    setRepeat((v) => (v === 'off' ? 'all' : v === 'all' ? 'one' : 'off'));
 
   const seek = (value) => {
     const a = audio.current;
@@ -307,7 +370,21 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   };
 
   useEffect(() => {
-    onEnded.current = () => step(1);
+    onEnded.current = () => {
+      if (repeat === 'one' && now) {
+        const a = audio.current;
+        if (a) {
+          try {
+            a.currentTime = 0;
+          } catch (e) {}
+          setPos(0);
+          const p = a.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+        return;
+      }
+      if (!step(1)) setPlaying(false);
+    };
   });
 
   return {
@@ -324,11 +401,16 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     fromCache,
     queue,
     cacheBytes,
+    shuffle,
+    repeat,
     clearCache,
     cacheMany,
     play,
+    playWave,
     toggle,
     step,
+    toggleShuffle,
+    cycleRepeat,
     seek,
     toggleCache,
     playNext,

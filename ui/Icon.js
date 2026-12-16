@@ -18,6 +18,10 @@ const ICONS = {
   pin: 'M16 12V4h1V2H7v2h1v8l-2 2v2h5v6h2v-6h5v-2z',
   up: 'M12 4l8 8h-5v8H9v-8H4z',
   down: 'M12 20l-8-8h5V4h6v8h5z',
+  repeat:
+    'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+  shuffle:
+    'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z',
 };
 
 export default function Icon({ name, size = 22 }) {

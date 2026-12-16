@@ -23,6 +23,10 @@ export default function PlayerScreen({
   onPrev,
   onNext,
   onToggle,
+  shuffle,
+  repeat,
+  onToggleShuffle,
+  onCycleRepeat,
   onLike,
   onCache,
 }) {
@@ -52,12 +56,14 @@ export default function PlayerScreen({
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
-  // Перемотка на ±15 секунд.
-  const nudge = (sec) => {
-    const total = dur || 0;
-    if (!total) return;
-    onSeek(Math.max(0, Math.min(total - 1, pos + sec)));
-  };
+  const repeatText =
+    repeat === 'one' ? 'Повтор одного' : repeat === 'all' ? 'Повтор списка' : 'Повтор';
+  const repeatAria =
+    repeat === 'one'
+      ? 'Повтор одного трека включён'
+      : repeat === 'all'
+        ? 'Повтор списка включён'
+        : 'Повтор выключен';
 
   const pDown = (e) => {
     dragStart.current = e.clientY;
@@ -157,10 +163,7 @@ export default function PlayerScreen({
       ]})
 
       , _jsxs('div', { className: "ps-controls", children: [
-        _jsx('button', { className: "ps-jump", onClick: () => nudge(-15), 'aria-label': "Назад на 15 секунд"   , children: "−15"
-
-        })
-        , _jsx('button', { className: "ps-btn", onClick: onPrev, 'aria-label': "Предыдущий", children: 
+        _jsx('button', { className: "ps-btn", onClick: onPrev, 'aria-label': "Предыдущий", children: 
           _jsx(Icon, { name: "prev", size: 22,} )
         })
         , _jsx('button', { className: "ps-main", onClick: onToggle, 'aria-label': playing ? 'Пауза' : 'Играть', children: 
@@ -169,14 +172,32 @@ export default function PlayerScreen({
         , _jsx('button', { className: "ps-btn", onClick: onNext, 'aria-label': "Следующий", children: 
           _jsx(Icon, { name: "next", size: 22,} )
         })
-        , _jsx('button', { className: "ps-jump", onClick: () => nudge(15), 'aria-label': "Вперёд на 15 секунд"   , children: "+15"
-
-        })
       ]})
 
       , _jsxs('div', { className: "ps-actions", children: [
         _jsx(Heart, { on: liked, big: true, onClick: onLike,} )
         , _jsx(CacheButton, { on: cached, busy: cacheBusy, enabled: idbOk, onClick: onCache,} )
+      ]})
+
+      , _jsxs('div', { className: "ps-extras", children: [
+        _jsxs('button', {
+          className: `ps-pill${repeat !== 'off' ? ' on' : ''}`,
+          onClick: onCycleRepeat,
+          'aria-label': repeatAria,
+          'aria-pressed': repeat !== 'off',
+ children: [
+          _jsx(Icon, { name: "repeat", size: 18,} )
+          , _jsx('span', { children: repeatText})
+        ]})
+        , _jsxs('button', {
+          className: `ps-pill${shuffle ? ' on' : ''}`,
+          onClick: onToggleShuffle,
+          'aria-label': shuffle ? 'Перемешивание включено' : 'Перемешивание выключено',
+          'aria-pressed': shuffle,
+ children: [
+          _jsx(Icon, { name: "shuffle", size: 18,} )
+          , _jsx('span', { children: "Перемешать"})
+        ]})
       ]})
     ]})
   );
