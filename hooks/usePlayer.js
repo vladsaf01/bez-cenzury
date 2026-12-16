@@ -3,7 +3,32 @@ import { useEffect, useRef, useState } from 'react';
 import { KEEP } from '../constants.js';
 import { isLocal, plural } from '../format.js';
 import { cacheApi } from '../store.js';
+import { coverUrl } from '../cover.js';
 import { cacheTrack, download, grabCover, playable, typedBlob } from './playerSource.js';
+
+const mediaSession = () => {
+  try {
+    return typeof navigator !== 'undefined' && navigator.mediaSession ? navigator.mediaSession : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+// Виджет блокировки iOS: название, исполнитель и обложка текущего трека.
+const setTrackMetadata = (track) => {
+  try {
+    const ms = mediaSession();
+    if (!ms || !track) return;
+    const cover = coverUrl(track[0]);
+    const data = {
+      title: track[2] || '',
+      artist: track[1] || '',
+      album: 'Без цензуры',
+    };
+    if (cover) data.artwork = [{ src: cover, sizes: '512x512' }];
+    ms.metadata = typeof MediaMetadata === 'function' ? new MediaMetadata(data) : data;
+  } catch (e) {}
+};
 
 const orderKey = (arr) => (arr || []).map((t) => t[0]).join('|');
 
@@ -71,6 +96,8 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   const orderPosRef = useRef(-1);
   // Прежний порядок: при новом включении «Перемешать» он не должен повториться.
   const lastShuffleRef = useRef(null);
+  // Актуальные действия для Media Session (обработчики ставятся один раз при старте).
+  const actionsRef = useRef({});
 
   // Плеер живёт вне документа: ошибка загрузки файла тогда не всплывает до window,
   // и приложение не падает целиком, а просто показывает сообщение.
@@ -117,6 +144,71 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       audio.current = null;
     };
   }, []);
+
+  // Кнопки системного виджета: play/pause, prev/next и перемотка в шторке.
+  // seekbackward/seekforward намеренно не регистрируем, чтобы iOS не показывал ±10 сек.
+  useEffect(() => {
+    const ms = mediaSession();
+    if (!ms || typeof ms.setActionHandler !== 'function') return;
+    const bind = (action, fn) => {
+      try {
+        ms.setActionHandler(action, fn);
+      } catch (e) {}
+    };
+    bind('play', () => {
+      const run = actionsRef.current.play;
+      if (run) run();
+    });
+    bind('pause', () => {
+      const run = actionsRef.current.pause;
+      if (run) run();
+    });
+    bind('previoustrack', () => {
+      const run = actionsRef.current.step;
+      if (run) run(-1);
+    });
+    bind('nexttrack', () => {
+      const run = actionsRef.current.step;
+      if (run) run(1);
+    });
+    bind('seekto', (details) => {
+      try {
+        const run = actionsRef.current.seek;
+        const to = details && typeof details.seekTime === 'number' ? details.seekTime : null;
+        if (run && to !== null && to >= 0) run(to);
+      } catch (e) {}
+    });
+  }, []);
+
+  // Обложка приходит асинхронно — обновляем метаданные, когда она появилась.
+  useEffect(() => {
+    if (!now) return;
+    const update = () => setTrackMetadata(now);
+    update();
+    try {
+      window.addEventListener('cover', update);
+      return () => window.removeEventListener('cover', update);
+    } catch (e) {}
+  }, [now]);
+
+  useEffect(() => {
+    try {
+      const ms = mediaSession();
+      if (!ms) return;
+      ms.playbackState = now ? (playing ? 'playing' : 'paused') : 'none';
+    } catch (e) {}
+  }, [now, playing]);
+
+  useEffect(() => {
+    try {
+      const ms = mediaSession();
+      if (!ms || !now || typeof ms.setPositionState !== 'function') return;
+      const duration = dur && isFinite(dur) && dur > 0 ? dur : now[3] || 0;
+      if (!duration || !isFinite(duration) || duration <= 0) return;
+      const position = Math.max(0, Math.min(duration, pos || 0));
+      ms.setPositionState({ duration, position, playbackRate: 1 });
+    } catch (e) {}
+  }, [now, pos, dur]);
 
   useEffect(() => {
     let alive = true;
@@ -267,6 +359,23 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     if (!a || !now || loading) return;
     if (a.paused) a.play().catch(() => {});
     else a.pause();
+  };
+
+  const resume = () => {
+    try {
+      const a = audio.current;
+      if (!a || !now) return;
+      if (a.paused) {
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch (e) {}
+  };
+
+  const pause = () => {
+    try {
+      if (audio.current) audio.current.pause();
+    } catch (e) {}
   };
 
   const step = (dir) => {
@@ -461,6 +570,8 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     refreshUsage();
     onNotice(`скачано ${ok} из ${targets.length}`);
   };
+
+  actionsRef.current = { play: resume, pause, step, seek };
 
   useEffect(() => {
     onEnded.current = () => {
