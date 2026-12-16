@@ -103,6 +103,24 @@ const makeShuffledOrder = (list, { keepFirst, avoidFirst, prev } = {}) => {
   return out;
 };
 
+// Размер плейлиста «Моей волны»: 20 случайных треков из пула.
+const WAVE_SIZE = 20;
+const sampleWave = (list, seedId) => {
+  const seed = seedId ? list.find((t) => t[0] === seedId) : null;
+  if (list.length <= WAVE_SIZE) {
+    return seed ? [seed, ...list.filter((t) => t[0] !== seedId)] : list.slice();
+  }
+  const picked = new Set(seed ? [seed[0]] : []);
+  const rest = list.filter((t) => !seed || t[0] !== seedId).slice();
+  while (picked.size < WAVE_SIZE && rest.length) {
+    const k = Math.floor(Math.random() * rest.length);
+    picked.add(rest[k][0]);
+    rest.splice(k, 1);
+  }
+  const ordered = list.filter((t) => picked.has(t[0]));
+  return seed ? [seed, ...ordered.filter((t) => t[0] !== seedId)] : ordered;
+};
+
 // visibleRef — список, из которого листается «следующий», на момент клика.
 export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlayStart }) {
   const [now, setNow] = useState(null);
@@ -126,6 +144,10 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   const onEnded = useRef(null);
   // Снимок «Мне нравится» на момент запуска «Моей волны»: смена экранов его не меняет.
   const wavePool = useRef(null);
+  // Плейлист активной «Моей волны»: исходный порядок и добавленные вручную треки.
+  const waveActiveRef = useRef(false);
+  const waveBaseRef = useRef([]);
+  const manualIdsRef = useRef([]);
   // Текущий перемешанный порядок и позиция в нём.
   const orderRef = useRef([]);
   const orderSourceRef = useRef('');
@@ -402,6 +424,11 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   // Обычный выбор трека пользователем выводит из «Моей волны».
   const play = (t) => {
     wavePool.current = null;
+    if (waveActiveRef.current) {
+      waveActiveRef.current = false;
+      waveBaseRef.current = [];
+      setQueue(manualIdsRef.current.slice());
+    }
     if (shuffle) {
       orderRef.current = [];
       orderSourceRef.current = '';
@@ -410,18 +437,24 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     return startTrack(t);
   };
 
-  // «Моя волна»: один перемешанный порядок из снимка пула.
+  // «Моя волна»: плейлист из 20 случайных треков пула; он же показывается в очереди.
   // seedId — трек, с которого начинается «Моя волна по треку».
   const playWave = (pool, seedId) => {
     const list = (pool || []).filter((t) => t && t[4] !== -1);
     if (!list.length) return false;
+    const base = sampleWave(list, seedId);
+    waveActiveRef.current = true;
+    waveBaseRef.current = base;
     wavePool.current = list;
+    const hasSeed = !!(seedId && base.some((t) => t[0] === seedId));
+    const order = makeShuffledOrder(base, {
+      keepFirst: hasSeed ? seedId : null,
+      avoidFirst: !hasSeed && now ? now[0] : null,
+      prev: lastShuffleRef.current,
+    });
+    lastShuffleRef.current = order;
     setShuffle(true);
-    const hasSeed = !!(seedId && list.some((t) => t[0] === seedId));
-    const order = hasSeed
-      ? buildShuffleOrder(list, seedId, null)
-      : buildShuffleOrder(list, null, now ? now[0] : null);
-    orderPosRef.current = hasSeed ? Math.max(0, order.findIndex((t) => t[0] === seedId)) : 0;
+    setQueue([...order.map((t) => t[0]), ...manualIdsRef.current]);
     if (order[0]) startTrack(order[0]);
     return true;
   };
@@ -452,13 +485,38 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
 
   const step = (dir) => {
     if (!now) return false;
-    if (dir === 1 && queue.length) {
+    if (!waveActiveRef.current && dir === 1 && queue.length) {
       const nextUp = byId.get(queue[0]);
       setQueue(queue.slice(1));
+      manualIdsRef.current = manualIdsRef.current.slice(1);
       if (nextUp && nextUp[4] !== -1) {
         startTrack(nextUp);
         return true;
       }
+    }
+    if (waveActiveRef.current) {
+      const playlist = queue;
+      if (!playlist.length) return false;
+      const i = playlist.indexOf(now[0]);
+      let j;
+      if (i < 0) {
+        j = dir === 1 ? 0 : playlist.length - 1;
+      } else {
+        j = i + dir;
+        if (j >= playlist.length) {
+          if (repeat === 'all') j = 0;
+          else if (dir === 1) return false;
+          else j = playlist.length - 1;
+        }
+        if (j < 0) {
+          if (repeat === 'all') j = playlist.length - 1;
+          else j = 0;
+        }
+      }
+      const next = byId.get(playlist[j]);
+      if (!next || next[4] === -1) return false;
+      startTrack(next);
+      return true;
     }
     const list = sourceList(shuffle);
     if (!list.length) return false;
@@ -518,6 +576,21 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   };
 
   const toggleShuffle = () => {
+    if (waveActiveRef.current) {
+      if (shuffle) {
+        setShuffle(false);
+        setQueue([...waveBaseRef.current.map((t) => t[0]), ...manualIdsRef.current]);
+        return;
+      }
+      setShuffle(true);
+      const base = waveBaseRef.current;
+      if (!base.length) return;
+      const firstId = now && base.some((t) => t[0] === now[0]) ? now[0] : null;
+      const order = makeShuffledOrder(base, { keepFirst: firstId, prev: lastShuffleRef.current });
+      lastShuffleRef.current = order;
+      setQueue([...order.map((t) => t[0]), ...manualIdsRef.current]);
+      return;
+    }
     if (shuffle) {
       setShuffle(false);
       return;
@@ -584,26 +657,76 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   };
 
   const playNext = (t) => {
-    setQueue((q) => [t[0], ...q]);
+    const id = t[0];
+    manualIdsRef.current = [id, ...manualIdsRef.current];
+    if (waveActiveRef.current) {
+      setQueue((q) => {
+        const next = q.slice();
+        const at = now ? next.indexOf(now[0]) : -1;
+        next.splice(at >= 0 ? at + 1 : 0, 0, id);
+        return next;
+      });
+    } else {
+      setQueue((q) => [id, ...q]);
+    }
     onNotice(`«${t[2]}» заиграет следующим`);
   };
 
   const toQueue = (t) => {
-    setQueue((q) => [...q, t[0]]);
+    const id = t[0];
+    manualIdsRef.current = [...manualIdsRef.current, id];
+    setQueue((q) => [...q, id]);
     onNotice(`«${t[2]}» в очереди: ${queue.length + 1}`);
   };
 
-  const removeFromQueue = (index) =>
+  const removeFromQueue = (index) => {
+    const id = queue[index];
+    if (id === undefined) return;
+    if (waveActiveRef.current) {
+      const wb = waveBaseRef.current;
+      const bi = wb.findIndex((t) => t[0] === id);
+      if (bi >= 0) wb.splice(bi, 1);
+      else {
+        const mi = manualIdsRef.current.indexOf(id);
+        if (mi >= 0) manualIdsRef.current.splice(mi, 1);
+      }
+    } else {
+      manualIdsRef.current = manualIdsRef.current.filter((_, i) => i !== index);
+    }
     setQueue((q) => q.filter((_, i) => i !== index));
+  };
 
-  const moveQueue = (index, dir) =>
+  const moveQueue = (index, dir) => {
+    const j = index + dir;
+    if (index < 0 || index >= queue.length || j < 0 || j >= queue.length) return;
+    const id = queue[index];
+    if (waveActiveRef.current) {
+      const wb = waveBaseRef.current;
+      const bi = wb.findIndex((t) => t[0] === id);
+      if (bi >= 0) {
+        const bj = bi + dir;
+        if (bj >= 0 && bj < wb.length) [wb[bi], wb[bj]] = [wb[bj], wb[bi]];
+      } else {
+        const m = manualIdsRef.current;
+        const mi = m.indexOf(id);
+        if (mi >= 0) {
+          const mj = mi + dir;
+          if (mj >= 0 && mj < m.length) [m[mi], m[mj]] = [m[mj], m[mi]];
+        }
+      }
+    } else {
+      const m = manualIdsRef.current.slice();
+      if (m[index] !== undefined && m[j] !== undefined) {
+        [m[index], m[j]] = [m[j], m[index]];
+        manualIdsRef.current = m;
+      }
+    }
     setQueue((q) => {
-      const j = index + dir;
-      if (index < 0 || index >= q.length || j < 0 || j >= q.length) return q;
       const next = q.slice();
       [next[index], next[j]] = [next[j], next[index]];
       return next;
     });
+  };
 
   // Сколько места занимает скачанное.
   const refreshUsage = async () => {
