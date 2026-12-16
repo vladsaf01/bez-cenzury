@@ -56,6 +56,9 @@
   color: var(--ink);
   font-size: 22px;
   line-height: 1;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 
 .sheet-wrap {
@@ -167,6 +170,13 @@
 .mi-t {
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mi > svg,
+.mi > .chev {
+  flex: 0 0 auto;
 }
 .mi-n {
   font-size: 13px;

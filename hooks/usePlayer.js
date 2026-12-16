@@ -325,7 +325,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     while (keys.length > KEEP) {
       const old = keys.shift();
       const rec = urls.current.get(old);
-      if (rec && rec.url !== _optionalChain([audio, 'access', _ => _.current, 'optionalAccess', _2 => _2.src])) URL.revokeObjectURL(rec.url);
+      if (rec && rec.url !== _optionalChain([audio, 'access', _2 => _2.current, 'optionalAccess', _3 => _3.src])) URL.revokeObjectURL(rec.url);
       urls.current.delete(old);
     }
     if (!disk && idbOk) {
@@ -410,14 +410,18 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     return startTrack(t);
   };
 
-  // «Моя волна»: один перемешанный порядок из снимка «Мне нравится».
-  const playWave = (pool) => {
+  // «Моя волна»: один перемешанный порядок из снимка пула.
+  // seedId — трек, с которого начинается «Моя волна по треку».
+  const playWave = (pool, seedId) => {
     const list = (pool || []).filter((t) => t && t[4] !== -1);
     if (!list.length) return false;
     wavePool.current = list;
     setShuffle(true);
-    const order = buildShuffleOrder(list, null, now ? now[0] : null);
-    orderPosRef.current = 0;
+    const hasSeed = !!(seedId && list.some((t) => t[0] === seedId));
+    const order = hasSeed
+      ? buildShuffleOrder(list, seedId, null)
+      : buildShuffleOrder(list, null, now ? now[0] : null);
+    orderPosRef.current = hasSeed ? Math.max(0, order.findIndex((t) => t[0] === seedId)) : 0;
     if (order[0]) startTrack(order[0]);
     return true;
   };
@@ -589,6 +593,18 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     onNotice(`«${t[2]}» в очереди: ${queue.length + 1}`);
   };
 
+  const removeFromQueue = (index) =>
+    setQueue((q) => q.filter((_, i) => i !== index));
+
+  const moveQueue = (index, dir) =>
+    setQueue((q) => {
+      const j = index + dir;
+      if (index < 0 || index >= q.length || j < 0 || j >= q.length) return q;
+      const next = q.slice();
+      [next[index], next[j]] = [next[j], next[index]];
+      return next;
+    });
+
   // Сколько места занимает скачанное.
   const refreshUsage = async () => {
     try {
@@ -687,5 +703,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     toggleCache,
     playNext,
     toQueue,
+    removeFromQueue,
+    moveQueue,
   };
 }

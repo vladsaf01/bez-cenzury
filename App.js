@@ -4,7 +4,7 @@ import { ARTIST_SORT_KEY, EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC } from '.
 import { YANDEX_IDS, YANDEX_ALL } from './data.js';
 import { letter, parts, plural, tracks } from './format.js';
 import { readList, readTracks } from './storage.js';
-import { emptyHint, pinOrder, screenTitle } from './library.js';
+import { emptyHint, pinOrder, screenTitle, similarArtists } from './library.js';
 import { useBaseSync } from './hooks/useBaseSync.js';
 import { useEdgeSwipe } from './hooks/useEdgeSwipe.js';
 import { useFolders } from './hooks/useFolders.js';
@@ -374,6 +374,38 @@ export default function App() {
       return;
     }
     player.playWave(pool);
+  };
+
+  // «Моя волна по треку»: снимок похожих треков по базе, начиная с текущего.
+  const waveByTrack = (t) => {
+    if (!t) return;
+    const known = new Set(lib.allArtists.map(([n]) => n));
+    const names = parts(t[1]);
+    const artists = new Set(names);
+    for (const name of names) {
+      for (const [sim] of similarArtists(lib.unique, name, known)) artists.add(sim);
+    }
+    const eligible = (x) => x && x[4] !== -1 && !disliked.has(x[0]);
+    const seedOk = eligible(t);
+    let pool = lib.unique.filter(
+      (x) => eligible(x) && parts(x[1]).some((a) => artists.has(a)),
+    );
+    if (seedOk && !pool.some((x) => x[0] === t[0])) pool = [t, ...pool];
+    if (pool.length <= 1 && seedOk) {
+      setNotice('Похожих треков не нашлось — в волне только этот трек');
+      return;
+    }
+    if (!pool.length) {
+      setNotice('Похожих треков не нашлось');
+      return;
+    }
+    const seedId = seedOk ? t[0] : null;
+    player.playWave(pool, seedId);
+  };
+
+  const waveByTrackFromMenu = (t) => {
+    waveByTrack(t);
+    setMenu(null);
   };
 
   const playAll = () => {
@@ -787,6 +819,7 @@ export default function App() {
           pos: player.pos,
           dur: player.dur,
           queueCount: player.queue.length,
+          queueItems: player.queue.map((id, index) => ({ id, index, track: lib.byId.get(id) })),
           liked: liked.has(now[0]),
           disliked: disliked.has(now[0]),
           cached: cached.has(now[0]),
@@ -808,7 +841,10 @@ export default function App() {
           onLike: () => toggleLike(now[0]),
           onDislike: () => toggleDislike(now[0]),
           onCache: () => toggleCache(now),
-          onArtist: artistFromPlayer,}
+          onArtist: artistFromPlayer,
+          onTrackWave: waveByTrack,
+          onQueueRemove: player.removeFromQueue,
+          onQueueMove: player.moveQueue,}
         )
       )
 
@@ -882,6 +918,7 @@ export default function App() {
             player.toQueue(t);
             setMenu(null);
           },
+          onTrackWave: waveByTrackFromMenu,
           onGoArtist: goArtist,
           onPickArtist: pickArtist,
           onToggleLike: likeFromMenu,

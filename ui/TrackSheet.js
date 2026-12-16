@@ -16,6 +16,7 @@ export default function TrackSheet({
   onClose,
   onPlayNext,
   onToQueue,
+  onTrackWave,
   onGoArtist,
   onPickArtist,
   onToggleLike,
@@ -93,6 +94,10 @@ export default function TrackSheet({
             , _jsxs('button', { className: "mi", onClick: () => onToQueue(track), children: [
               _jsx('span', { className: "mi-t", children: "Добавить в очередь"  })
               , _jsx(Icon, { name: "queue", size: 19,} )
+            ]})
+            , _jsxs('button', { className: "mi", onClick: () => onTrackWave(track), children: [
+              _jsx('span', { className: "mi-t", children: "Моя волна по треку"   })
+              , _jsx(Icon, { name: "wave", size: 19,} )
             ]})
             , _jsxs('button', { className: "mi", onClick: () => onGoArtist(track), children: [
               _jsxs('span', { className: "mi-t", children: ["Перейти к артисту"  , names.length > 1 ? '…' : '']})

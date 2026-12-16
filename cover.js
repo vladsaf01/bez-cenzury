@@ -160,9 +160,17 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
 
   const style = { width: size, height: size, borderRadius: round ? '50%' : Math.round(size * 0.16) };
   if (url) return _jsx('img', { className: "cover", src: url, alt: "", style: style,} );
+  const label = track[1] || track[2];
   return (
-    _jsx('div', { className: "cover ph" , style: { ...style, background: tileFor(track[1] || track[2]) }, children: 
-      initials(track[1] || track[2])
+    _jsx('div', {
+      className: "cover ph" ,
+      style: {
+        ...style,
+        background: tileFor(label),
+        fontSize: Math.max(12, Math.round(size * 0.3)),
+      },
+ children: 
+      initials(label)
     })
   );
 }

@@ -1,7 +1,7 @@
-import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Полный плеер: обложка с живым фоном, перемотка, кнопки, сердечко, дизлайк и скачивание.
+import {jsxs as _jsxs, Fragment as _Fragment, jsx as _jsx} from "react/jsx-runtime";// Полный плеер: обложка с живым фоном, перемотка, кнопки, сердечко, дизлайк и скачивание.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Cover, { tileFor } from '../cover.js';
-import { clock } from '../format.js';
+import { clock, letter } from '../format.js';
 import Icon from './Icon.js';
 import { CacheButton, DislikeButton, Heart } from './Buttons.js';
 
@@ -13,6 +13,7 @@ export default function PlayerScreen({
   pos,
   dur,
   queueCount,
+  queueItems = [],
   liked,
   disliked,
   cached,
@@ -32,6 +33,9 @@ export default function PlayerScreen({
   onDislike,
   onCache,
   onArtist,
+  onTrackWave,
+  onQueueRemove,
+  onQueueMove,
 }) {
   const size =
     typeof window !== 'undefined' ? Math.min(320, Math.max(200, window.innerWidth - 64)) : 300;
@@ -44,6 +48,7 @@ export default function PlayerScreen({
   const coverSrc = cover.id === track[0] ? cover.src : null;
   const bgImage = coverSrc ? `url(${coverSrc})` : tileFor(track[1] || track[2]);
   const [bgLayers, setBgLayers] = useState({ cur: bgImage, prev: null, n: 0 });
+  const [queueOpen, setQueueOpen] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -172,6 +177,7 @@ export default function PlayerScreen({
   }
 
   return (
+    _jsxs(_Fragment, { children: [
     _jsxs('div', {
       className: "pscreen",
       style: {
@@ -279,6 +285,14 @@ export default function PlayerScreen({
 
       , _jsxs('div', { className: "ps-extras", children: [
         _jsxs('button', {
+          className: "ps-pill ps-wave" ,
+          onClick: () => onTrackWave && onTrackWave(track),
+          'aria-label': "Моя волна по треку"   ,
+ children: [
+          _jsx(Icon, { name: "wave", size: 18,} )
+          , _jsx('span', { children: "Моя волна по треку"   })
+        ]})
+        , _jsxs('button', {
           className: `ps-pill${repeat !== 'off' ? ' on' : ''}`,
           onClick: onCycleRepeat,
           'aria-label': repeatAria,
@@ -296,7 +310,92 @@ export default function PlayerScreen({
           _jsx(Icon, { name: "shuffle", size: 18,} )
           , _jsx('span', { children: "Перемешать"})
         ]})
+        , _jsxs('button', {
+          className: `ps-pill${queueOpen ? ' on' : ''}`,
+          onClick: () => setQueueOpen(true),
+          'aria-label': "Очередь",
+ children: [
+          _jsx(Icon, { name: "queue", size: 18,} )
+          , _jsxs('span', { children: ["Очередь", queueItems.length ? ` · ${queueItems.length}` : '']})
+        ]})
       ]})
+    ]})
+
+    , queueOpen && (
+      _jsx('div', { className: "sheet-wrap qsheet" , onClick: () => setQueueOpen(false), children: 
+        _jsxs('div', { className: "sheet", onClick: (e) => e.stopPropagation(), children: [
+          _jsxs('div', { className: "sheet-head", children: [
+            _jsxs('div', { className: "sheet-txt", children: [
+              _jsx('div', { className: "sheet-title", children: "Очередь"})
+              , _jsx('div', { className: "sheet-art", children: 
+                queueItems.length ? `${queueItems.length}` : 'пусто'
+              })
+            ]})
+            , _jsx('button', { className: "sheet-x", 'aria-label': "Закрыть", onClick: () => setQueueOpen(false), children: 
+              _jsx(Icon, { name: "close", size: 16,} )
+            })
+          ]})
+          , queueItems.length === 0 ? (
+            _jsx('div', { className: "menu", children: 
+              _jsx('p', { className: "hint q-empty" , children: "Очередь пуста" })
+            })
+          ) : (
+            _jsx('div', { className: "menu qlist" , children: 
+              queueItems.map((item, pos) => {
+                const t = item.track;
+                return (
+                  _jsxs('div', { className: "qrow", children: [
+                    t ? (
+                      _jsx(Cover, { track: t, size: 40,} )
+                    ) : (
+                      _jsx('div', {
+                        className: "cover ph" ,
+                        style: {
+                          width: 40,
+                          height: 40,
+                          borderRadius: 6,
+                          background: tileFor(item.id),
+                          fontSize: 12,
+                        },
+ children: 
+                        letter(item.id)
+                      })
+                    )
+                    , _jsxs('div', { className: "q-txt", children: [
+                      _jsx('div', { className: "q-title", children: t ? t[2] : item.id})
+                      , _jsx('div', { className: "q-art", children: t ? t[1] || '—' : ''})
+                    ]})
+                    , _jsx('button', {
+                      className: "q-btn",
+                      'aria-label': "Выше",
+                      disabled: pos === 0,
+                      onClick: () => onQueueMove && onQueueMove(item.index, -1),
+ children: "↑"
+
+                    })
+                    , _jsx('button', {
+                      className: "q-btn",
+                      'aria-label': "Ниже",
+                      disabled: pos === queueItems.length - 1,
+                      onClick: () => onQueueMove && onQueueMove(item.index, 1),
+ children: "↓"
+
+                    })
+                    , _jsx('button', {
+                      className: "q-btn q-del" ,
+                      'aria-label': "Убрать из очереди"  ,
+                      onClick: () => onQueueRemove && onQueueRemove(item.index),
+ children: 
+                      _jsx(Icon, { name: "close", size: 15,} )
+                    })
+                  ]}, `${item.id}-${item.index}`)
+                );
+              })
+            })
+          )
+        ]})
+      })
+    )
     ]})
   );
 }

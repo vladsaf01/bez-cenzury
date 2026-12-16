@@ -16,11 +16,19 @@
 }
 .ps-label {
   flex: 1;
+  min-width: 0;
   text-align: center;
   font-size: 12px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ps-top .iconbtn,
+.ps-more {
+  flex: 0 0 auto;
 }
 .ps-spacer {
   width: 40px;
@@ -34,17 +42,24 @@
   touch-action: none;
 }
 .ps-text {
+  max-width: 100%;
+  min-width: 0;
   text-align: center;
   padding: 4px 0 10px;
 }
 .ps-title {
+  max-width: 100%;
   font-size: 23px;
   font-weight: 700;
   letter-spacing: -0.3px;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ps-art {
   display: inline-block;
+  vertical-align: top;
   max-width: 100%;
   margin-top: 2px;
   padding: 6px 10px;
@@ -54,6 +69,7 @@
   font: inherit;
   font-size: 14px;
   line-height: 1.25;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -137,13 +153,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   padding: 10px 0 2px;
 }
 .ps-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  max-width: 100%;
   min-height: 38px;
   padding: 0 16px;
   border: 0;
@@ -155,12 +173,81 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.ps-pill > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ps-pill:active {
   opacity: 0.75;
 }
 .ps-pill.on {
   background: var(--accent);
   color: var(--accent-ink);
+}
+.ps-pill.ps-wave {
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  color: #fff;
+}
+
+/* --- лист очереди --- */
+.qrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px 8px 12px;
+  border-bottom: 0.5px solid rgba(128, 128, 128, 0.22);
+}
+.qrow:last-child {
+  border-bottom: 0;
+}
+.q-txt {
+  flex: 1;
+  min-width: 0;
+}
+.q-title {
+  font-size: 14.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.q-art {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.q-btn {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  opacity: 0.8;
+}
+.q-btn:disabled {
+  opacity: 0.25;
+}
+.q-btn:active:not(:disabled) {
+  opacity: 0.5;
+}
+.q-del {
+  color: #ff453a;
+}
+.q-empty {
+  margin: 0;
+  padding: 20px 16px;
+  text-align: center;
 }
 
 .toast {
