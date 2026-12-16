@@ -1,23 +1,51 @@
+/* --- дизайн-система «Без цензуры»: тёмная премиальная тема --- */
+
 :root {
-  --bg: #ffffff;
-  --card: #f2f2f5;
-  --ink: #0b0b0f;
-  --ink2: #8a8a94;
-  --line: #e6e6eb;
-  --accent: #7c3aed;
+  color-scheme: dark;
+
+  /* цвета */
+  --bg: #080611;
+  --bg2: #0f0a1e;
+  --ink: #f8f4ff;
+  --ink2: #b7abd0;
+  --ink3: #8b7fa8;
+  --line: rgba(255, 255, 255, 0.09);
+  --line2: rgba(255, 255, 255, 0.16);
+
+  --surface: rgba(255, 255, 255, 0.055);
+  --surface2: rgba(255, 255, 255, 0.1);
+  --glass: rgba(24, 16, 46, 0.62);
+  --glass2: rgba(18, 12, 36, 0.84);
+  --card: rgba(255, 255, 255, 0.06);
+
+  --accent: #a855f7;
+  --accent2: #ec4899;
+  --accent-soft: #d8b4fe;
   --accent-ink: #ffffff;
-  --danger: #d92b2b;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --card: #1c1c1e;
-    --ink: #ffffff;
-    --ink2: #8e8e93;
-    --line: #232326;
-    --accent: #a274ff;
-    --accent-ink: #14091f;
-  }
+  --lav: #c4b5fd;
+  --pink: #f472b6;
+  --green: #34d399;
+  --gold: #fbbf24;
+  --danger: #fb7185;
+
+  /* градиенты */
+  --grad-main: linear-gradient(135deg, #7c3aed 0%, #c026d3 52%, #ec4899 100%);
+  --grad-soft: linear-gradient(135deg, rgba(124, 58, 237, 0.42), rgba(192, 38, 211, 0.24) 55%, rgba(236, 72, 153, 0.28));
+  --grad-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035));
+  --glow: 0 0 34px rgba(168, 85, 247, 0.4);
+  --shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
+
+  /* геометрия */
+  --r-xl: 26px;
+  --r-l: 20px;
+  --r-m: 15px;
+  --r-s: 10px;
+
+  /* движение */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --nav-h: 60px;
+  --bar-h: 66px;
 }
 
 * {
@@ -31,11 +59,21 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--ink);
-  font-family: -apple-system, system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   /* Долгое нажатие на трек открывает наше меню, а не системное «Скопировать / Найти / Перевести». */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+body {
+  background-color: #07050e;
+  background-image:
+    radial-gradient(120% 70% at 85% -8%, rgba(168, 85, 247, 0.36) 0%, rgba(88, 28, 135, 0.16) 38%, transparent 64%),
+    radial-gradient(110% 64% at -12% 18%, rgba(124, 58, 237, 0.28) 0%, transparent 60%),
+    radial-gradient(120% 60% at 60% 110%, rgba(219, 39, 119, 0.2) 0%, transparent 58%);
+  background-attachment: fixed;
 }
 
 /* Поля ввода остаются обычными: в них текст надо выделять и править. */
@@ -47,14 +85,65 @@ textarea,
   -webkit-touch-callout: default;
 }
 
+button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+button:focus-visible,
+[role='button']:focus-visible input:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+
 .app {
   min-height: 100dvh;
+  max-width: 760px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 .screen {
   flex: 1;
-  padding-bottom: 112px;
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  animation: screenin 0.28s var(--ease);
+}
+.app.hasbar .screen {
+  padding-bottom: calc(186px + env(safe-area-inset-bottom));
+}
+@keyframes screenin {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+@media (min-width: 720px) {
+  .screen {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,7 +1,7 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";// Экран-сборка: состояние, что показать, и связка модулей.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARTIST_SORT_KEY, EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC } from './constants.js';
-import { YANDEX_IDS, YANDEX_ALL } from './data.js';
+import { SEED_IDS, YANDEX_IDS, YANDEX_ALL } from './data.js';
 import { letter, parts, plural, tracks } from './format.js';
 import { readList, readTracks } from './storage.js';
 import { emptyHint, pinOrder, screenTitle, similarArtists } from './library.js';
@@ -24,6 +24,9 @@ import { loadOverrides } from './meta.js';
 
 loadOverrides();
 import ArtistDirectory from './ui/ArtistDirectory.js';
+import AuthScreen from './ui/AuthScreen.js';
+import BottomNav from './ui/BottomNav.js';
+import Chips from './ui/Chips.js';
 import ArtistSheet from './ui/ArtistSheet.js';
 import FolderSheet from './ui/FolderSheet.js';
 import HomeScreen from './ui/HomeScreen.js';
@@ -279,7 +282,7 @@ export default function App() {
     };
     requestAnimationFrame(tick);
   }, [view.listKey]);
-  visibleRef.current = view.visible;
+  visibleRef.current = screen === 'artist' ? [...view.artistTop, ...view.visible] : view.visible;
 
   const { shown, limit, loadMore, bottomRef, hasMore } = usePagination(view.visible, view.listKey);
   const press = useLongPress(openMenu);
@@ -325,6 +328,120 @@ export default function App() {
   const folderName = (folders.find((f) => f.id === folderId) || {}).name || 'Папка';
   const title = screenTitle(screen, { artist, folderName });
   const searching = !!(view.search && view.search.active);
+
+  // Недавние треки для главной: только реальные записи истории.
+  const recentTracks = useMemo(
+    () => history.map((h) => lib.byId.get(h.id)).filter(Boolean).slice(0, 5),
+    [history, lib.byId],
+  );
+
+  // Реальные обложки для карточек главной: «Моя волна» и плитки коллекции.
+  const coverSets = useMemo(() => {
+    const spread = (list, n) => {
+      if (!list.length) return [];
+      if (list.length <= n) return list.slice();
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(list[Math.floor((i * list.length) / n)]);
+      return out;
+    };
+    const uniq = (arr) => {
+      const seen = new Set();
+      const out = [];
+      for (const t of arr) {
+        if (!t || !t[0] || seen.has(t[0])) continue;
+        seen.add(t[0]);
+        out.push(t);
+      }
+      return out;
+    };
+    const playable = lib.unique.filter((t) => t[4] !== -1);
+    const likedTracks = uniq(likes.map((id) => lib.byId.get(id)));
+    const dislikedTracks = uniq(dislikes.map((id) => lib.byId.get(id)));
+    const historyTracks = uniq(history.map((h) => lib.byId.get(h.id)));
+    const yandexTracks = uniq(SEED_IDS.map((id) => lib.byId.get(id)));
+    const cachedTracks = uniq([...cached].map((id) => lib.byId.get(id)).concat(local));
+    const artistTracks = [];
+    const seenArtist = new Set();
+    for (const t of playable) {
+      const first = parts(t[1])[0];
+      if (!first || seenArtist.has(first)) continue;
+      seenArtist.add(first);
+      artistTracks.push(t);
+      if (artistTracks.length >= 4) break;
+    }
+    const folderCovers = {};
+    for (const f of folders) {
+      folderCovers[f.id] = spread(
+        uniq(f.ids.map((id) => lib.byId.get(id)).filter((t) => t && t[4] !== -1)),
+        4,
+      );
+    }
+    return {
+      wave: spread(playable, 3),
+      likedWave: spread(likedTracks.filter((t) => t[4] !== -1), 3),
+      liked: spread(likedTracks, 4),
+      disliked: spread(dislikedTracks, 4),
+      history: spread(historyTracks, 4),
+      yandex: spread(yandexTracks, 4),
+      cached: spread(cachedTracks, 4),
+      downloaded: spread(uniq(local), 4),
+      artists: artistTracks,
+      all: spread(playable, 4),
+      folders: folderCovers,
+    };
+  }, [lib.unique, lib.byId, likes, dislikes, history, cached, local, folders]);
+
+  // Шапка экрана исполнителя: аватар и имя вместо длинного пояснения.
+  const artistHeader =
+    screen === 'artist' && artist ? (
+      _jsxs('div', { className: "artist-hero", children: [
+        _jsx('span', { className: "artist-hero-av", style: { background: tileFor(artist) }, 'aria-hidden': "true", children: 
+          letter(artist)
+        })
+        , _jsxs('div', { className: "artist-hero-txt", children: [
+          _jsx('div', { className: "artist-hero-name", children: artist})
+          , view.artistSplit && (
+            _jsxs('div', { className: "artist-hero-sub", children: [
+              tracks(view.artistSplit.solo + view.artistSplit.shared)
+              , view.artistSplit.shared > 0
+                ? ` · ${view.artistSplit.shared} ${plural(
+                    view.artistSplit.shared,
+                    'совместный',
+                    'совместных',
+                    'совместных',
+                  )}`
+                : ' · все сольные'
+            ]})
+          )
+        ]})
+      ]})
+    ) : null;
+
+  // Категории библиотеки: те же разделы, что и на главной, с подсветкой текущего.
+  const libraryChips = (
+    _jsx(Chips, {
+      glass: true,
+      items: [
+        { key: 'all', label: 'Все треки', active: screen === 'all', onClick: () => go('all') },
+        { key: 'liked', label: 'Мне нравится', active: screen === 'liked', onClick: () => go('liked') },
+        { key: 'history', label: 'Недавно', active: screen === 'history', onClick: () => go('history') },
+        { key: 'cached', label: 'Скачано', active: screen === 'cached', onClick: () => go('cached') },
+        {
+          key: 'yandex',
+          label: 'Яндекс Музыка',
+          active: screen === 'yandex' || screen === 'yandexall',
+          onClick: () => go('yandex'),
+        },
+        {
+          key: 'artists',
+          label: 'Исполнители',
+          active: screen === 'artists' || screen === 'artist',
+          onClick: () => go('artists'),
+        },
+      ],}
+    )
+  );
+  const LIB_SCREENS = ['all', 'liked', 'history', 'cached', 'yandex', 'yandexall', 'artists', 'artist', 'news', 'disliked', 'folder'];
 
   // Обложка полного плеера стартует из мини-плеера и вырастает на своё место.
   const openPlayer = () => {
@@ -409,7 +526,8 @@ export default function App() {
   };
 
   const playAll = () => {
-    const first = view.visible.find((t) => t[4] !== -1);
+    const pool = screen === 'artist' ? [...view.artistTop, ...view.visible] : view.visible;
+    const first = pool.find((t) => t[4] !== -1);
     if (first) player.play(first);
     else setNotice('здесь нечего играть');
   };
@@ -527,8 +645,10 @@ export default function App() {
   };
 
   return (
-    _jsxs('div', { className: "app", children: [
-      screen === 'home' && (
+    _jsxs('div', { className: `app${now ? ' hasbar' : ''}`, children: [
+      screen === 'account' && _jsx(AuthScreen, { onBack: back,} )
+
+      , screen === 'home' && (
         _jsx(HomeScreen, {
           likedCount: likes.length,
           dislikedCount: dislikes.length,
@@ -538,6 +658,11 @@ export default function App() {
           cachedCount: cached.size,
           cacheMB: cacheMB,
           newsCount: news.length,
+          recentTracks: recentTracks,
+          waveCovers: coverSets.wave,
+          likedCovers: coverSets.likedWave,
+          coverSets: coverSets,
+          onPlayTrack: tapTrack,
           artistCount: lib.allArtists.length,
           trackCount: lib.unique.length,
           idbOk: idbOk,
@@ -556,7 +681,7 @@ export default function App() {
         )
       )
 
-      , screen !== 'home' && (
+      , screen !== 'home' && screen !== 'account' && (
         _jsx(ListScreen, {
           title: title,
           count: 
@@ -566,7 +691,9 @@ export default function App() {
                 : view.search.tracks.length + view.search.artists.length + view.search.folders.length
               : screen === 'artists'
                 ? view.visibleArtists.first.length + view.visibleArtists.rest.length
-                : view.visible.length
+                : screen === 'artist'
+                  ? view.visible.length + view.artistTop.length
+                  : view.visible.length
           ,
           query: query,
           onQuery: setQuery,
@@ -577,6 +704,8 @@ export default function App() {
           recents: searches,
           onPickRecent: pickRecent,
           onClearRecents: clearSearches,
+          chips: !searching && LIB_SCREENS.includes(screen) ? libraryChips : null,
+          header: !searching ? artistHeader : null,
           swipe: swipe,
  children: 
           searching ? (
@@ -612,7 +741,10 @@ export default function App() {
           ) : (
             _jsxs(_Fragment, { children: [
           screen !== 'artists' && view.visible.length > 0 && (
-            _jsxs(ListBar, { count: view.visible.length, onPlayAll: playAll, children: [
+            _jsxs(ListBar, {
+              count: screen === 'artist' ? view.visible.length + view.artistTop.length : view.visible.length,
+              onPlayAll: playAll,
+ children: [
               screen === 'folder' && (
                 _jsx('button', { className: "ghost", onClick: downloadFolder, children: "Скачать"
 
@@ -640,20 +772,6 @@ export default function App() {
 
           , screen === 'downloaded' && orders.length > 0 && (
             _jsxs('p', { className: "hint", children: ["В очереди: "  , orders.map((o) => o.q).join(' · ')]})
-          )
-
-          , screen === 'artist' && view.artistSplit && (
-            _jsxs('p', { className: "hint", children: ["Всего "
-               , tracks(view.artistSplit.solo + view.artistSplit.shared)
-              , view.artistSplit.shared > 0
-                ? `, из них ${view.artistSplit.shared} ${plural(
-                    view.artistSplit.shared,
-                    'совместный',
-                    'совместных',
-                    'совместных',
-                  )} — напарники указаны рядом с названием, а трек можно открыть и послушать отсюда`
-                : ' — все сольные'
-            ]})
           )
 
           , screen === 'artist' && view.artistTop.length > 0 && (
@@ -785,7 +903,7 @@ export default function App() {
         })
       )
 
-      , notice && screen !== 'home' && !player.error && (
+      , notice && screen !== 'home' && screen !== 'account' && !player.error && (
         _jsx('p', { className: "toast notice-toast" , onClick: () => setNotice(''), children: 
           notice
         })
@@ -803,12 +921,16 @@ export default function App() {
           playing: playing,
           loading: player.loading,
           fromCache: player.fromCache,
+          pos: player.pos,
+          dur: player.dur,
           coverRef: barCoverRef,
           onOpen: openPlayer,
           onToggle: player.toggle,
           onNext: () => player.step(1),}
         )
       )
+
+      , _jsx(BottomNav, { screen: screen, onOpen: go,} )
 
       , now && playerOpen && (
         _jsx(PlayerScreen, {

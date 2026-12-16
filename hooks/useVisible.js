@@ -45,7 +45,7 @@ export function useVisible({ library, screen, artist, query, likes, dislikes = [
   );
   const searching = !!(search && search.active);
 
-  const visible = useMemo(
+  const baseVisible = useMemo(
     () =>
       pickVisible({
         screen,
@@ -84,6 +84,15 @@ export function useVisible({ library, screen, artist, query, likes, dislikes = [
     () => (screen === 'artist' && artist ? artistTopTracks({ tracks: unique, byId, history, artist }) : []),
     [screen, artist, unique, byId, history],
   );
+
+  // На экране исполнителя треки из «Часто слушаю» не дублируем в основном списке.
+  const visible = useMemo(() => {
+    if (screen === 'artist' && artistTop.length) {
+      const topIds = new Set(artistTop.map((t) => t[0]));
+      return baseVisible.filter((t) => !topIds.has(t[0]));
+    }
+    return baseVisible;
+  }, [baseVisible, screen, artistTop]);
 
   // Смена экрана, поиска или сортировки начинает список заново.
   const listKey = `${screen}|${query}|${artist}|${folderId}${screen === 'history' ? `|${historyMode}` : ''}${screen === 'artist' ? `|${artistSort}` : ''}`;

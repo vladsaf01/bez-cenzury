@@ -84,22 +84,12 @@ export async function rememberCover(id, blob, force) {
   return url;
 }
 
-const hash = (s) => {
-  let h = 0;
-  for (let i = 0; i < (s || '').length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
-};
+// Единая заглушка обложки: один премиальный фиолетовый градиент для всех треков без картинки.
+export const tileFor = () =>
+  'radial-gradient(circle at 30% 22%, rgba(255,255,255,0.24), transparent 46%), linear-gradient(145deg, #3b1d77 0%, #6d28d9 52%, #9d3bc7 100%)';
 
-export const tileFor = (s) => {
-  const h = hash(s || '?') % 360;
-  return `linear-gradient(135deg, hsl(${h} 62% 46%), hsl(${(h + 38) % 360} 68% 28%))`;
-};
-
-const initials = (s) => {
-  const p = (s || '?').trim().split(/\s+/).filter(Boolean);
-  if (p.length > 1) return (((p[0] || '?')[0] || '?') + (p[1][0] || '')).toUpperCase();
-  return (p[0] || '?').slice(0, 2).toUpperCase();
-};
+const NOTE =
+  'M9 18.5a2.5 2.5 0 1 1-1.6-2.34V6.2l9.6-2.2v9.66a2.5 2.5 0 1 1-1.6-2.34V7.05l-6.4 1.47z';
 
 export default function Cover({ track, size = 44, round = false, onReady }) {
   const id = track[0];
@@ -158,19 +148,22 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
     };
   }, [id]);
 
-  const style = { width: size, height: size, borderRadius: round ? '50%' : Math.round(size * 0.16) };
+  const style = { width: size, height: size, borderRadius: round ? '50%' : Math.round(size * 0.18) };
   if (url) return _jsx('img', { className: "cover", src: url, alt: "", style: style,} );
   const label = track[1] || track[2];
+  const note = Math.max(12, Math.round(size * 0.42));
   return (
-    _jsx('div', {
-      className: "cover ph" ,
-      style: {
-        ...style,
-        background: tileFor(label),
-        fontSize: Math.max(12, Math.round(size * 0.3)),
-      },
+    _jsx('div', { className: "cover ph" , style: { ...style, background: tileFor(label) }, children: 
+      _jsx('svg', {
+        className: "ph-note",
+        viewBox: "0 0 24 24"   ,
+        width: note,
+        height: note,
+        fill: "currentColor",
+        'aria-hidden': "true",
  children: 
-      initials(label)
+        _jsx('path', { d: NOTE,} )
+      })
     })
   );
 }

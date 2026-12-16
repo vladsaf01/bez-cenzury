@@ -1,10 +1,10 @@
-/* --- экран списка --- */
+/* --- экран списка / библиотека --- */
 
 .nav {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px 4px;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 4px) 12px 2px;
 }
 .nav > .iconbtn,
 .nav-count {
@@ -13,90 +13,136 @@
 .nav-title {
   flex: 1;
   min-width: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.3px;
+  font-size: 20px;
+  font-weight: 760;
+  letter-spacing: -0.4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .nav-count {
-  font-size: 12.5px;
+  font-size: 11px;
   color: var(--ink2);
-  padding-right: 8px;
-  text-align: right;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .iconbtn {
-  width: 40px;
-  height: 40px;
-  border: 0;
-  background: transparent;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  background: var(--grad-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   color: var(--ink);
-  font-size: 27px;
+  font-size: 24px;
   line-height: 1;
   padding: 0;
   display: grid;
   place-items: center;
+  transition: transform 0.16s var(--ease), background 0.2s;
+}
+.iconbtn:active {
+  transform: scale(0.94);
+  background: var(--surface2);
 }
 
 .searchwrap {
-  padding: 2px 16px 6px;
+  padding: 2px 14px 3px;
+  position: relative;
 }
 .search {
   width: 100%;
-  border: 0;
-  border-radius: 11px;
-  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   color: var(--ink);
   font-size: 16px;
-  padding: 10px 12px;
+  padding: 7px 13px;
   outline: none;
   -webkit-appearance: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+.search:focus {
+  border-color: rgba(216, 180, 254, 0.55);
+  background: rgba(32, 22, 58, 0.8);
 }
 .search::placeholder {
-  color: var(--ink2);
+  color: var(--ink3);
 }
 
 .group {
-  padding: 16px 16px 4px;
-  font-size: 11.5px;
-  letter-spacing: 0.07em;
+  padding: 10px 14px 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--ink2);
+  color: var(--ink3);
+  font-weight: 650;
 }
 
+/* компактная строка трека */
 .row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px 7px 16px;
+  gap: 8px;
+  margin: 0 8px;
+  padding: 4px 7px;
+  border-radius: 14px;
   cursor: default;
+  transition: background 0.18s, box-shadow 0.18s;
 }
 .row:active {
-  background: var(--card);
+  background: var(--surface);
+}
+.row.on {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(236, 72, 153, 0.1));
+  box-shadow: inset 0 0 0 1px rgba(216, 180, 254, 0.22);
 }
 .row.on .row-title {
-  color: var(--accent);
+  color: #f2e8ff;
 }
 .row-main {
   flex: 1;
   min-width: 0;
 }
 .row-title {
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .row-art {
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--ink2);
   margin-top: 1px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+.row-art > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-dur {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: right;
 }
 
 .cover {
@@ -104,14 +150,30 @@
   object-fit: cover;
   display: block;
   background: var(--card);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 .cover.ph {
+  position: relative;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: rgba(255, 255, 255, 0.86);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+.cover.ph::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.cover.ph .ph-note {
+  display: block;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
 }
 
 .heart,
@@ -120,82 +182,108 @@
   flex: 0 0 auto;
   border: 0;
   background: transparent;
-  color: var(--ink2);
+  color: var(--ink3);
   line-height: 1;
   display: grid;
   place-items: center;
   padding: 0;
 }
 .heart {
-  width: 38px;
-  height: 44px;
-  font-size: 20px;
+  width: 34px;
+  height: 38px;
+  font-size: 19px;
+  border-radius: 50%;
 }
 .heart.on {
-  color: #ff3b5c;
+  color: #fb7185;
+  filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.45));
 }
 .heart.big {
-  font-size: 24px;
-  width: 44px;
+  font-size: 25px;
+  width: 46px;
+  height: 46px;
 }
 .dislike {
-  width: 38px;
-  height: 44px;
+  width: 34px;
+  height: 38px;
+  border-radius: 50%;
 }
 .dislike.on {
-  color: #ff9f0a;
+  color: var(--gold);
 }
 .dislike.big {
   width: 44px;
 }
 .cachebtn {
-  width: 32px;
-  height: 44px;
-  font-size: 16px;
+  width: 26px;
+  height: 38px;
+  font-size: 15px;
 }
 .cachebtn.on {
-  color: #1db954;
+  color: var(--green);
+}
+.morebtn {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 17px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
 }
 
+/* исполнители */
 .arow {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
+  width: calc(100% - 20px);
+  margin: 0 10px;
   border: 0;
+  border-radius: 16px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
-  padding: 9px 16px;
+  padding: 8px 10px;
+  transition: background 0.18s;
 }
 .arow:active {
-  background: var(--card);
+  background: var(--surface);
 }
 .atile {
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   color: #fff;
-  font-weight: 700;
-  font-size: 14px;
+  font-weight: 750;
+  font-size: 15px;
   line-height: 1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 14px rgba(0, 0, 0, 0.3);
 }
 .aname {
   flex: 1;
   min-width: 0;
   font-size: 15px;
+  font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .acount {
   flex: 0 0 auto;
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--ink2);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -207,7 +295,6 @@
   line-height: 1.5;
 }
 
-
 .recents {
   padding: 4px 16px 8px;
 }
@@ -215,18 +302,20 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 0 4px;
-  font-size: 11.5px;
-  letter-spacing: 0.07em;
+  padding: 6px 0 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--ink2);
+  color: var(--ink3);
+  font-weight: 650;
 }
 .recents-clear {
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-soft);
   font-family: inherit;
   font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   padding: 6px 0 6px 10px;
@@ -241,17 +330,65 @@
 }
 .recent-chip {
   max-width: 100%;
-  border: 0;
-  border-radius: 16px;
-  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
   color: var(--ink);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   padding: 8px 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .recent-chip:active {
-  opacity: 0.7;
+  background: var(--surface2);
+}
+
+@media (min-width: 720px) {
+  .row {
+    margin: 0 4px;
+  }
+  .arow {
+    width: calc(100% - 8px);
+    margin: 0 4px;
+  }
+}
+
+/* шапка экрана исполнителя */
+.artist-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px 12px;
+}
+.artist-hero-av {
+  flex: 0 0 auto;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 26px;
+  font-weight: 780;
+  line-height: 1;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 28px rgba(124, 58, 237, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.artist-hero-txt {
+  flex: 1;
+  min-width: 0;
+}
+.artist-hero-name {
+  font-size: 23px;
+  font-weight: 780;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.artist-hero-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink2);
 }

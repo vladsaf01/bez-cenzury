@@ -1,9 +1,9 @@
-import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Мини-плеер внизу: обложка, название (бегущей строкой, если длинное), пауза, следующий.
+import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Мини-плеер внизу: обложка, название (бегущей строкой, если длинное), тонкий прогресс, пауза, следующий.
 import { useEffect, useRef, useState } from 'react';
 import Cover from '../cover.js';
 import Icon from './Icon.js';
 
-export default function PlayerBar({ track, playing, loading, fromCache, coverRef, onOpen, onToggle, onNext }) {
+export default function PlayerBar({ track, playing, loading, fromCache, pos = 0, dur = 0, coverRef, onOpen, onToggle, onNext }) {
   const nameRef = useRef(null);
   const [shift, setShift] = useState(0);
 
@@ -13,10 +13,16 @@ export default function PlayerBar({ track, playing, loading, fromCache, coverRef
     setShift(box ? Math.max(0, Math.round(el.scrollWidth - box.clientWidth)) : 0);
   }, [track[2], fromCache]);
 
+  const total = dur && isFinite(dur) && dur > 0 ? dur : 0;
+  const progress = total ? Math.max(0, Math.min(100, (pos / total) * 100)) : 0;
+
   return (
     _jsxs('div', { className: "bar", onClick: onOpen, children: [
-      _jsx('span', { className: "bar-cover", ref: coverRef, children: 
-        _jsx(Cover, { track: track, size: 42,} )
+      _jsx('span', { className: "bar-progress", 'aria-hidden': "true", children: 
+        _jsx('i', { style: { width: `${progress}%` },} )
+      })
+      , _jsx('span', { className: "bar-cover", ref: coverRef, children: 
+        _jsx(Cover, { track: track, size: 44,} )
       })
       , _jsxs('div', { className: "bar-txt", children: [
         _jsx('div', { className: "bar-name", children: 

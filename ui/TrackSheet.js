@@ -113,7 +113,7 @@ export default function TrackSheet({
             ]})
             , _jsxs('button', { className: "mi", onClick: () => onShareFile(track), children: [
               _jsx('span', { className: "mi-t", children: "Поделиться файлом" })
-              , _jsx(Icon, { name: "queue", size: 19,} )
+              , _jsx(Icon, { name: "file", size: 19,} )
             ]})
             , _jsxs('button', { className: "mi", onClick: () => onToggleLike(track), children: [
               _jsx('span', { className: "mi-t", children: liked ? 'Убрать из «Мне нравится»' : 'Нравится'})

@@ -1,0 +1,152 @@
+/* --- страница регистрации / входа --- */
+
+.auth-screen {
+  max-width: 480px;
+  margin: 0 auto;
+  width: 100%;
+  padding-left: 20px;
+  padding-right: 20px;
+  padding-top: calc(env(safe-area-inset-top) + 6px);
+}
+.auth-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+.auth-top .eyebrow {
+  flex: 1;
+  text-align: center;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+}
+.auth-top-sp {
+  width: 42px;
+  flex: 0 0 auto;
+}
+.auth-hero {
+  padding: 14px 0 18px;
+  text-align: center;
+}
+.auth-logo {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--grad-main);
+  box-shadow: 0 14px 34px rgba(168, 85, 247, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.auth-hero h1 {
+  font-size: 27px;
+  font-weight: 780;
+  letter-spacing: -0.5px;
+}
+.auth-lead {
+  margin-top: 8px;
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 16px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-xl);
+  background: var(--grad-glass);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--ink2);
+}
+.field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 450;
+  outline: none;
+  -webkit-appearance: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+.field input::placeholder {
+  color: var(--ink3);
+}
+.field input:focus {
+  border-color: rgba(216, 180, 254, 0.6);
+  background: rgba(255, 255, 255, 0.09);
+}
+.auth-msg {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.auth-msg.err {
+  background: rgba(251, 113, 133, 0.14);
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  color: #ffd6dd;
+}
+.auth-msg.info {
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(216, 180, 254, 0.32);
+  color: #f0e6ff;
+}
+.auth-submit {
+  height: 50px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--grad-main);
+  color: #fff;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 720;
+  box-shadow: 0 12px 30px rgba(168, 85, 247, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.16s var(--ease), opacity 0.2s;
+}
+.auth-submit:active {
+  transform: scale(0.98);
+}
+.auth-switch {
+  border: 0;
+  background: transparent;
+  color: var(--accent-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 620;
+  padding: 8px 0 2px;
+}
+.auth-switch:active {
+  opacity: 0.7;
+}
+.auth-help {
+  padding: 16px 8px 0;
+  text-align: center;
+  color: var(--ink2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (min-width: 720px) {
+  .auth-screen {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}

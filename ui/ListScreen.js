@@ -1,4 +1,6 @@
-import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Каркас экрана списка: назад, название, поиск и прокручиваемое содержимое.
+import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Каркас экрана списка: назад, название, поиск, категории и прокручиваемое содержимое.
+import { useState } from 'react';
+
 export default function ListScreen({
   title,
   count,
@@ -11,9 +13,12 @@ export default function ListScreen({
   recents = [],
   onPickRecent,
   onClearRecents,
+  chips,
+  header,
   swipe,
   children,
 }) {
+  const [focused, setFocused] = useState(false);
   const empty = !String(query || '').trim();
   return (
     _jsxs('div', { className: "screen", ...swipe, children: [
@@ -30,6 +35,8 @@ export default function ListScreen({
         , _jsx('div', { className: "nav-count", children: count})
       ]})
 
+      , header
+
       , _jsx('div', { className: "searchwrap", children: 
         _jsx('input', {
           className: "search",
@@ -37,7 +44,11 @@ export default function ListScreen({
           value: query,
           placeholder: placeholder,
           onChange: (e) => onQuery(e.target.value),
-          onBlur: (e) => onCommit && onCommit(e.target.value),
+          onFocus: () => setFocused(true),
+          onBlur: (e) => {
+            setFocused(false);
+            if (onCommit) onCommit(e.target.value);
+          },
           onKeyDown: (e) => {
             if (e.key === 'Enter') {
               if (onCommit) onCommit(e.currentTarget.value);
@@ -47,7 +58,9 @@ export default function ListScreen({
         )
       })
 
-      , empty && recents.length > 0 && (
+      , empty && chips
+
+      , empty && focused && recents.length > 0 && (
         _jsxs('div', { className: "recents", children: [
           _jsxs('div', { className: "recents-head", children: [
             _jsx('span', { children: "Последние запросы" })
