@@ -8,6 +8,7 @@ export default function TrackSheet({
   track,
   view,
   liked,
+  disliked,
   folders,
   screen,
   folderName,
@@ -18,6 +19,7 @@ export default function TrackSheet({
   onGoArtist,
   onPickArtist,
   onToggleLike,
+  onToggleDislike,
   onShareLink,
   onShareFile,
   onAddToLiked,
@@ -111,6 +113,13 @@ export default function TrackSheet({
             , _jsxs('button', { className: "mi", onClick: () => onToggleLike(track), children: [
               _jsx('span', { className: "mi-t", children: liked ? 'Убрать из «Мне нравится»' : 'Нравится'})
               , _jsx(Icon, { name: "heart", size: 19,} )
+            ]})
+            , _jsxs('button', {
+              className: `mi${screen === 'disliked' && disliked ? ' danger' : ''}`,
+              onClick: () => onToggleDislike(track),
+ children: [
+              _jsx('span', { className: "mi-t", children: disliked ? 'Убрать из «Мне не нравится»' : 'Мне не нравится'})
+              , _jsx(Icon, { name: "dislike", size: 19,} )
             ]})
             , screen === 'folder' && (
               _jsxs('button', { className: "mi danger" , onClick: () => onRemoveFromFolder(track), children: [

@@ -104,7 +104,7 @@ const makeShuffledOrder = (list, { keepFirst, avoidFirst, prev } = {}) => {
 };
 
 // visibleRef — список, из которого листается «следующий», на момент клика.
-export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
+export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlayStart }) {
   const [now, setNow] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -134,6 +134,10 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   const lastShuffleRef = useRef(null);
   // Актуальные действия для Media Session.
   const actionsRef = useRef({});
+  // Трек, который сейчас реально стартовал: пишем в историю один раз на запуск.
+  const pendingPlayRef = useRef(null);
+  const onPlayStartRef = useRef(null);
+  onPlayStartRef.current = onPlayStart;
 
   // Кнопки системного виджета: play/pause, prev/next и перемотка в шторке.
   // На iOS обработчики нужно ставить заново в момент реального старта звука,
@@ -178,6 +182,12 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       setPlaying(true);
       // Файл пошёл — прошлая ошибка больше не актуальна.
       setError('');
+      const id = pendingPlayRef.current;
+      if (id) {
+        pendingPlayRef.current = null;
+        const record = onPlayStartRef.current;
+        if (record) record(id);
+      }
     };
     const onPlaying = () => {
       // Синхронно в событии playing: только так iOS принимает prev/next вместо ±10 сек.
@@ -189,6 +199,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       if (isFinite(a.duration) && a.duration > 0) setDur(a.duration);
     };
     const onErr = () => {
+      pendingPlayRef.current = null;
       setLoading(false);
       setPlaying(false);
     };
@@ -341,10 +352,12 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       const { url, disk } = await sourceFor(t);
       if (seq !== playSeq.current) return;
       setFromCache(disk);
+      pendingPlayRef.current = t[0];
       a.src = url;
       await a.play();
     } catch (e) {
       if (seq !== playSeq.current) return;
+      if (!e || e.name !== 'NotAllowedError') pendingPlayRef.current = null;
       const blocked = e && e.name === 'NotAllowedError';
       setError(
         blocked
@@ -355,11 +368,21 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     if (seq === playSeq.current) setLoading(false);
   };
 
-  const sourceList = () => {
+  const sourceList = (shuffling = shuffle) => {
+    const playable = (arr) => (arr || []).filter((t) => t && t[4] !== -1);
+    const skipDisliked = (list) => (disliked ? list.filter((t) => !disliked.has(t[0])) : list);
     const wave = wavePool.current;
-    const source = wave && wave.length ? wave : visibleRef.current || [];
-    const playable = source.filter((t) => t[4] !== -1);
-    return playable.length ? playable : (tracks || []).filter((t) => t[4] !== -1);
+    if (wave) {
+      // Снимок «Моей волны» на момент запуска: за его пределы не выходим.
+      return skipDisliked(playable(wave));
+    }
+    let list = playable(visibleRef.current || []);
+    if (shuffling) list = skipDisliked(list);
+    if (!list.length) {
+      list = playable(tracks || []);
+      if (shuffling) list = skipDisliked(list);
+    }
+    return list;
   };
 
   const buildShuffleOrder = (list, firstId, avoidFirstId) => {
@@ -433,7 +456,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
         return true;
       }
     }
-    const list = sourceList();
+    const list = sourceList(shuffle);
     if (!list.length) return false;
 
     if (shuffle) {
@@ -496,7 +519,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       return;
     }
     setShuffle(true);
-    const list = sourceList();
+    const list = sourceList(true);
     if (list.length) {
       const firstId = now && list.some((t) => t[0] === now[0]) ? now[0] : null;
       buildShuffleOrder(list, firstId);

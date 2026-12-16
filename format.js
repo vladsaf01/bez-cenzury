@@ -63,50 +63,161 @@ export const latin = (s) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
+// Латинские и кириллические буквы-двойники приводятся к одному виду:
+// запрос с латинской «a» находит «а» и наоборот.
+const LOOK = {
+  а: 'a', в: 'b', с: 'c', е: 'e', ё: 'e', н: 'h', к: 'k', м: 'm',
+  о: 'o', р: 'p', т: 't', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's',
+};
+
+const clean = (s) => (s || '').replace(/[^a-zа-я0-9]+/gi, ' ').trim();
+
+export const fold = (s) =>
+  clean(
+    (s || '')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[а-яіјѕ]/g, (c) => LOOK[c] || c),
+  );
+
+// Расстояние Дамерау — Левенштейна: опечатка, пропуск, лишняя буква и
+// перестановка соседних букв считаются за одну правку.
 function distance(a, b) {
   if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  const n = a.length;
+  const m = b.length;
+  if (!n) return m;
+  if (!m) return n;
+  let prev2 = null;
+  let prev = Array.from({ length: m + 1 }, (_, j) => j);
+  for (let i = 1; i <= n; i++) {
+    const cur = new Array(m + 1);
+    cur[0] = i;
+    const ai = a.charCodeAt(i - 1);
+    for (let j = 1; j <= m; j++) {
+      const bj = b.charCodeAt(j - 1);
+      const cost = ai === bj ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && ai === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === bj) {
+        const t = prev2[j - 2] + 1;
+        if (t < v) v = t;
+      }
+      cur[j] = v;
     }
+    prev2 = prev;
     prev = cur;
   }
-  return prev[b.length];
+  return prev[m];
 }
 
-// Слово совпадает, если это то же слово, его начало или близкое по опечатке.
-const wordHit = (qw, tw) => {
-  if (tw === qw) return true;
-  if (qw.length >= 3 && tw.startsWith(qw)) return true;
-  if (tw.length >= 5 && qw.startsWith(tw)) return true;
-  if (qw[0] !== tw[0]) return false;
+const tokenize = (s) => (s || '').split(' ').filter(Boolean);
+
+// Готовим строку к поиску один раз: обычный вид (без регистра и ё), вид с
+// буквами-двойниками и латинская транслитерация.
+export function prepareText(text) {
+  const raw = norm(text);
+  const folded = fold(text);
+  const lat = latin(text);
+  return {
+    raw,
+    fold: folded,
+    lat,
+    fw: tokenize(folded),
+    lw: tokenize(lat),
+  };
+}
+
+// Запрос короче двух букв не ищет: иначе одна буква выдаёт полбазы.
+export function compileQuery(query) {
+  const raw = norm(query);
+  const alnum = raw.replace(/[^a-zа-я0-9]+/g, '');
+  if (!alnum) return null;
+  const folded = fold(query);
+  const lat = latin(query);
+  return {
+    raw,
+    fold: folded,
+    lat,
+    fw: tokenize(folded),
+    lw: tokenize(lat),
+    short: alnum.length < 2,
+  };
+}
+
+// Вес совпадения слова запроса со словом текста. 0 — не совпало.
+function wordScore(qw, tw) {
+  if (tw === qw) return 40;
+  if (qw.length >= 2 && tw.startsWith(qw)) return qw.length >= 4 ? 34 : 30;
+  if (tw.length >= 4 && qw.startsWith(tw)) return 18;
+  if (qw.length >= 4 && tw.includes(qw)) return 22;
+
   // Скелет без гласных ловит разные написания одного имени: flad / fludd, beybi / baby.
   const qs = qw.replace(/[aeiouy]/g, '');
   const ts = tw.replace(/[aeiouy]/g, '');
-  const sameStart = qs.length >= 3 && ts.length >= 3 && qs.slice(0, 2) === ts.slice(0, 2);
-  if (qs.length >= 2 && (ts === qs || (sameStart && distance(qs, ts) <= 1))) return true;
-  if (qw.length < 5) return false;
-  const allowed = qw.length >= 8 ? 2 : 1;
-  return Math.abs(qw.length - tw.length) <= allowed && distance(qw, tw) <= allowed;
-};
+  if (qs.length >= 3 && ts === qs) return 25;
+  if (qs.length >= 3 && ts.length >= 3 && qs.slice(0, 2) === ts.slice(0, 2) && distance(qs, ts) <= 1) {
+    return 20;
+  }
 
-// Совпадение по названию или артисту: подстрока, транслит и опечатки в словах.
+  const allowed = qw.length >= 8 ? 2 : qw.length >= 4 ? 1 : 0;
+  if (!allowed) return 0;
+  if (Math.abs(qw.length - tw.length) <= allowed) {
+    const d = distance(qw, tw);
+    if (d <= allowed) return d === 1 ? 18 : 12;
+  }
+  // Опечатка в начале более длинного слова (запрос — его часть).
+  if (qw.length >= 4 && tw.length > qw.length) {
+    const d = distance(qw, tw.slice(0, qw.length));
+    if (d <= allowed) return d === 1 ? 14 : 9;
+  }
+  return 0;
+}
+
+function tokenScore(queryWords, textWords) {
+  let total = 0;
+  for (const qw of queryWords) {
+    let best = 0;
+    for (const tw of textWords) {
+      const s = wordScore(qw, tw);
+      if (s > best) {
+        best = s;
+        if (best >= 40) break;
+      }
+    }
+    if (!best) return 0;
+    total += best;
+  }
+  return total;
+}
+
+// Оценка подготовленной строки по собранному запросу.
+export function scorePrepared(p, q) {
+  if (!p || !q || q.short) return 0;
+  if (q.raw && p.raw.includes(q.raw)) {
+    return 140 + (p.raw.startsWith(q.raw) ? 20 : 0);
+  }
+  let best = 0;
+  if (q.fold && p.fold.includes(q.fold)) {
+    best = Math.max(best, 110 + (p.fold.startsWith(q.fold) ? 15 : 0));
+  }
+  if (q.lat && p.lat.includes(q.lat)) {
+    best = Math.max(best, 90 + (p.lat.startsWith(q.lat) ? 15 : 0));
+  }
+  if (q.fw.length) best = Math.max(best, tokenScore(q.fw, p.fw));
+  if (q.lw.length) best = Math.max(best, tokenScore(q.lw, p.lw));
+  return best;
+}
+
+export function scoreText(text, query) {
+  const q = compileQuery(query);
+  if (!q || q.short) return 0;
+  return scorePrepared(prepareText(text), q);
+}
+
+// Совпадение по названию или артисту: подстрока, транслит, буквы-двойники и опечатки.
 export function matches(text, query) {
-  const q = norm(query);
-  if (!q) return true;
-  if (norm(text).includes(q)) return true;
-
-  const ql = latin(q);
-  const tl = latin(text);
-  if (!ql || !tl) return false;
-  if (tl.includes(ql)) return true;
-
-  const qw = ql.split(' ').filter(Boolean);
-  const tw = tl.split(' ').filter(Boolean);
-  if (!qw.length || !tw.length) return false;
-  return qw.every((w) => tw.some((x) => wordHit(w, x)));
+  if (!query || !String(query).trim()) return true;
+  const q = compileQuery(query);
+  if (!q || q.short) return false;
+  return scorePrepared(prepareText(text), q) > 0;
 }

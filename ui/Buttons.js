@@ -1,5 +1,6 @@
-import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Кнопки строки и плеера: сердечко, скачивание, «⋯».
+import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Кнопки строки и плеера: сердечко, дизлайк, скачивание, «⋯».
 import { useState } from 'react';
+import Icon from './Icon.js';
 
 export function Heart({ on, big, onClick }) {
   const [burst, setBurst] = useState(0);
@@ -22,6 +23,22 @@ export function Heart({ on, big, onClick }) {
       )
       , on ? '♥' : '♡'
     ]})
+  );
+}
+
+export function DislikeButton({ on, big, onClick }) {
+  return (
+    _jsx('button', {
+      className: `dislike${on ? ' on' : ''}${big ? ' big' : ''}`,
+      'aria-label': on ? 'Убрать из «Мне не нравится»' : 'Мне не нравится',
+      'aria-pressed': on,
+      onClick: (e) => {
+        e.stopPropagation();
+        onClick();
+      },
+ children: 
+      _jsx(Icon, { name: "dislike", size: big ? 24 : 19,} )
+    })
   );
 }
 

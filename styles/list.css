@@ -108,7 +108,8 @@
 }
 
 .heart,
-.cachebtn {
+.cachebtn,
+.dislike {
   flex: 0 0 auto;
   border: 0;
   background: transparent;
@@ -128,6 +129,16 @@
 }
 .heart.big {
   font-size: 24px;
+  width: 44px;
+}
+.dislike {
+  width: 38px;
+  height: 44px;
+}
+.dislike.on {
+  color: #ff9f0a;
+}
+.dislike.big {
   width: 44px;
 }
 .cachebtn {
@@ -186,3 +197,51 @@
   line-height: 1.5;
 }
 
+
+.recents {
+  padding: 4px 16px 8px;
+}
+.recents-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0 4px;
+  font-size: 11.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+.recents-clear {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 6px 0 6px 10px;
+}
+.recents-clear:active {
+  opacity: 0.7;
+}
+.recents-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.recent-chip {
+  max-width: 100%;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  padding: 8px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-chip:active {
+  opacity: 0.7;
+}

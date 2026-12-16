@@ -7,9 +7,14 @@ export default function ListScreen({
   placeholder,
   onBack,
   onFolderMenu,
+  onCommit,
+  recents = [],
+  onPickRecent,
+  onClearRecents,
   swipe,
   children,
 }) {
+  const empty = !String(query || '').trim();
   return (
     _jsxs('div', { className: "screen", ...swipe, children: [
       _jsxs('div', { className: "nav", children: [
@@ -31,9 +36,34 @@ export default function ListScreen({
           type: "search",
           value: query,
           placeholder: placeholder,
-          onChange: (e) => onQuery(e.target.value),}
+          onChange: (e) => onQuery(e.target.value),
+          onBlur: (e) => onCommit && onCommit(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter') {
+              if (onCommit) onCommit(e.currentTarget.value);
+              e.currentTarget.blur();
+            }
+          },}
         )
       })
+
+      , empty && recents.length > 0 && (
+        _jsxs('div', { className: "recents", children: [
+          _jsxs('div', { className: "recents-head", children: [
+            _jsx('span', { children: "Последние запросы" })
+            , _jsx('button', { className: "recents-clear", onClick: onClearRecents, children: "Очистить"
+
+            })
+          ]})
+          , _jsx('div', { className: "recents-list", children: 
+            recents.map((r) => (
+              _jsx('button', { className: "recent-chip", onClick: () => onPickRecent(r), children: 
+                r
+              }, r)
+            ))
+          })
+        ]})
+      )
 
       , _jsx('div', { className: "list", children: children})
     ]})

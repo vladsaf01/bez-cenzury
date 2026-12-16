@@ -61,6 +61,21 @@
   margin-top: 2px;
 }
 
+.wave-alt {
+  padding: 15px 18px 15px;
+  background: linear-gradient(140deg, #2563eb 0%, #7c3aed 58%, #db2777 120%);
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.24);
+}
+.wave-alt .wave-play {
+  width: 54px;
+  height: 54px;
+  margin-bottom: 8px;
+}
+.wave-alt .wave-title {
+  font-size: 17px;
+  text-align: center;
+}
+
 .news {
   display: flex;
   align-items: center;

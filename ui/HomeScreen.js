@@ -4,6 +4,8 @@ import Tile from './Tile.js';
 
 export default function HomeScreen({
   likedCount,
+  dislikedCount,
+  historyCount,
   yandexCount,
   localCount,
   cachedCount,
@@ -16,6 +18,7 @@ export default function HomeScreen({
   syncing,
   newsCount,
   onShuffle,
+  onShuffleLiked,
   onOpen,
   onOpenFolder,
   onNewFolder,
@@ -36,6 +39,17 @@ export default function HomeScreen({
           })
         })
         , _jsx('span', { className: "wave-title", children: "Моя волна" })
+        , _jsxs('span', { className: "wave-sub", children: ["из всех треков · "    , tracks(trackCount)]})
+      ]})
+
+      , _jsxs('button', { className: "wave wave-alt" , onClick: onShuffleLiked, children: [
+        _jsx('span', { className: "wave-glow",} )
+        , _jsx('span', { className: "wave-play", children: 
+          _jsx('svg', { viewBox: "0 0 24 24"   , width: "24", height: "24", 'aria-hidden': "true", children: 
+            _jsx('path', { d: "M8 5v14l11-7z" , fill: "currentColor",} )
+          })
+        })
+        , _jsx('span', { className: "wave-title", children: "Моя волна по «Мне нравится»"    })
         , _jsx('span', { className: "wave-sub", children: 
           likedCount
             ? `из «Мне нравится» · ${tracks(likedCount)}`
@@ -55,6 +69,8 @@ export default function HomeScreen({
 
       , _jsxs('div', { className: "tiles", children: [
         _jsx(Tile, { icon: "♥", color: "#ff3b5c", title: "Мне нравится" , sub: tracks(likedCount), onClick: () => onOpen('liked'),} )
+        , _jsx(Tile, { icon: "👎", color: "#8e8e93", title: "Мне не нравится"  , sub: tracks(dislikedCount), onClick: () => onOpen('disliked'),} )
+        , _jsx(Tile, { icon: "🕘", color: "#ff9500", title: "Недавно слушал" , sub: tracks(historyCount), onClick: () => onOpen('history'),} )
         , _jsx(Tile, { icon: "Я", color: "#ffcc00", title: "Яндекс Музыка" , sub: tracks(yandexCount), onClick: () => onOpen('yandex'),} )
         , _jsx(Tile, {
           icon: "↓",

@@ -61,6 +61,32 @@
   color: var(--ink2);
 }
 
+/* --- переключатель сортировки истории --- */
+
+.seg {
+  display: flex;
+  gap: 4px;
+  margin: 2px 16px 10px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--card);
+}
+.seg-btn {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.seg-btn.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 /* --- алфавитный указатель --- */
 
 .scrub {

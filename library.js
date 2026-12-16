@@ -1,6 +1,15 @@
 // Логика над библиотекой: сборка списка треков, артисты, что показать на экране.
 import { BASE, HIDDEN } from './constants.js';
-import { idIn, inArtist, matches, norm, parts } from './format.js';
+import {
+  compileQuery,
+  idIn,
+  inArtist,
+  matches,
+  norm,
+  parts,
+  prepareText,
+  scorePrepared,
+} from './format.js';
 
 const byArtist = (a, b) => (a[1] || '').toLowerCase().localeCompare((b[1] || '').toLowerCase(), 'ru');
 
@@ -54,6 +63,41 @@ export function splitArtist(tracks, artist) {
   return { solo, shared };
 }
 
+// Похожие исполнители: кто поёт с этим артистом в совместных треках.
+// Только существующие в базе, по убыванию числа совместных треков.
+export function similarArtists(tracks, artist, known) {
+  if (!artist || !known) return [];
+  const counts = new Map();
+  for (const t of tracks) {
+    if (!inArtist(t, artist)) continue;
+    const names = parts(t[1]);
+    if (names.length < 2) continue;
+    for (const name of names) {
+      if (name === artist || !known.has(name)) continue;
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+  }
+  return [...counts.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'),
+  );
+}
+
+// «Часто слушаю» у исполнителя: до пяти его треков из истории по счётчику прослушиваний.
+export function artistTopTracks({ tracks, byId, history = [], artist, limit = 5 }) {
+  if (!artist || !byId) return [];
+  const seen = new Set();
+  const rows = [];
+  for (const h of history) {
+    if (!h || !h.id || seen.has(h.id)) continue;
+    seen.add(h.id);
+    const t = byId.get(h.id);
+    if (!t || !inArtist(t, artist)) continue;
+    rows.push({ t, count: Number(h.count) || 1, at: Number(h.at) || 0 });
+  }
+  rows.sort((a, b) => b.count - a.count || b.at - a.at);
+  return rows.slice(0, limit).map((x) => x.t);
+}
+
 // pins — массив имён в том порядке, в каком их расставил пользователь.
 export function orderArtists(allArtists, query, pins) {
   const list = query ? allArtists.filter(([n]) => matches(n, query)) : allArtists;
@@ -80,6 +124,10 @@ export function pickVisible({
   newsIds = [],
   yandexAll = [],
   local = [],
+  dislikes = [],
+  history = [],
+  historyMode = 'recent',
+  artistSort = 'base',
 }) {
   if (screen === 'artists') return [];
 
@@ -96,6 +144,13 @@ export function pickVisible({
 
   let list;
   if (screen === 'liked') list = likes.map((x) => byId.get(x)).filter(Boolean);
+  else if (screen === 'disliked') list = dislikes.map((x) => byId.get(x)).filter(Boolean);
+  else if (screen === 'history') {
+    const ordered = history.slice().sort((a, b) =>
+      historyMode === 'frequent' ? b.count - a.count || b.at - a.at : b.at - a.at,
+    );
+    list = ordered.map((x) => byId.get(x.id)).filter(Boolean);
+  }
   else if (screen === 'news') list = newsIds.map((x) => byId.get(x)).filter(Boolean);
   else if (screen === 'yandex') list = seedIds.map((x) => byId.get(x)).filter(Boolean);
   else if (screen === 'folder')
@@ -103,7 +158,16 @@ export function pickVisible({
       .map((id) => byId.get(id))
       .filter(Boolean);
   else if (screen === 'cached') list = tracks.filter((t) => cached.has(t[0]));
-  else if (screen === 'artist') list = tracks.filter((t) => inArtist(t, artist));
+  else if (screen === 'artist') {
+    list = tracks.filter((t) => inArtist(t, artist));
+    if (artistSort === 'alpha') {
+      list = list.slice().sort(
+        (a, b) =>
+          (a[2] || '').toLowerCase().localeCompare((b[2] || '').toLowerCase(), 'ru') ||
+          (a[1] || '').localeCompare(b[1] || '', 'ru'),
+      );
+    }
+  }
   else list = tracks;
 
   // Ссылка или номер трека показывают его, даже если это скрытый дубль.
@@ -112,11 +176,53 @@ export function pickVisible({
   return query ? list.filter((t) => matches(`${t[1]} ${t[2]}`, query)) : list;
 }
 
+// Подготовленные строки для поиска кэшируем по массиву: 3000 треков не
+// пересобираются на каждую букву запроса.
+const prepared = new WeakMap();
+function ranked(list, textOf, q) {
+  let rows = prepared.get(list);
+  if (!rows) {
+    rows = list.map((item) => ({ item, p: prepareText(textOf(item)) }));
+    prepared.set(list, rows);
+  }
+  const hits = [];
+  for (let i = 0; i < rows.length; i++) {
+    const score = scorePrepared(rows[i].p, q);
+    if (score > 0) hits.push({ item: rows[i].item, score, i });
+  }
+  hits.sort((a, b) => b.score - a.score || a.i - b.i);
+  return hits.map((x) => x.item);
+}
+
+// Поиск сразу по трём разделам: треки, исполнители, папки.
+// query пустой -> null (обычный список); короче 2 букв -> short без выдачи.
+export function searchLibrary({ tracks, artists, folders, query, byId }) {
+  if (!query || !String(query).trim()) return null;
+  const q = compileQuery(query);
+  if (!q || q.short) return { active: true, short: true, tracks: [], artists: [], folders: [] };
+  const id = idIn(query);
+  if (id) {
+    const t = byId.get(id);
+    return { active: true, short: false, tracks: t ? [t] : [], artists: [], folders: [] };
+  }
+  return {
+    active: true,
+    short: false,
+    tracks: ranked(tracks, (t) => `${t[1] || ''} ${t[2] || ''}`, q),
+    artists: ranked(artists, (a) => a[0], q),
+    folders: ranked(folders, (f) => f.name, q),
+  };
+}
+
 // Подсказка на пустом списке: что делать, если здесь пока ничего нет.
 export function emptyHint(screen) {
   switch (screen) {
     case 'liked':
       return 'Пока пусто. Жми сердечко у трека — он появится здесь и останется на телефоне.';
+    case 'disliked':
+      return 'Пока пусто. Жми «Мне не нравится» в меню трека или в плеере — такой трек не будет попадаться в случайных выборках.';
+    case 'history':
+      return 'Пока пусто. Запусти любой трек — он появится здесь.';
     case 'cached':
       return 'Ничего не скачано. Жми ↓ у трека — он будет играть без сети.';
     case 'all':
@@ -136,6 +242,10 @@ export function screenTitle(screen, { artist, folderName }) {
   switch (screen) {
     case 'liked':
       return 'Мне нравится';
+    case 'disliked':
+      return 'Мне не нравится';
+    case 'history':
+      return 'Недавно слушал';
     case 'yandex':
       return 'Яндекс Музыка';
     case 'folder':

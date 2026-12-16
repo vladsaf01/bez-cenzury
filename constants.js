@@ -7,6 +7,8 @@ export const BASE = [...lib.t, ...extraLib].sort((a, b) =>
 );
 
 export const LIKE_KEY = 'bez-cenzury.likes.v1';
+export const DISLIKE_KEY = 'bez-cenzury.dislikes.v1';
+export const HISTORY_KEY = 'bez-cenzury.history.v1';
 export const RAND_KEY = 'bez-cenzury.random.v1';
 export const EXTRA_KEY = 'bez-cenzury.extra.v1';
 export const FOLDERS_KEY = 'bez-cenzury.folders.v1';
@@ -27,6 +29,8 @@ export const LOCAL_REPO = -2;
 export { ORDER_TOPIC } from './topic.js';
 export const ORDERS_KEY = 'bez-cenzury.orders.v1';
 export const PINS_KEY = 'bez-cenzury.pins.v1';
+export const SEARCHES_KEY = 'bez-cenzury.searches.v1';
+export const ARTIST_SORT_KEY = 'bez-cenzury.artistsort.v1';
 
 // Стартовый набор закреплённых: дальше список живёт в PINS_KEY и его можно менять.
 export const PINNED = [

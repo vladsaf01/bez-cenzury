@@ -1,13 +1,14 @@
-import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Экран-сборка: состояние, что показать, и связка модулей.
+import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";// Экран-сборка: состояние, что показать, и связка модулей.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC } from './constants.js';
+import { ARTIST_SORT_KEY, EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC } from './constants.js';
 import { YANDEX_IDS, YANDEX_ALL } from './data.js';
-import { parts, plural, tracks } from './format.js';
+import { letter, parts, plural, tracks } from './format.js';
 import { readList, readTracks } from './storage.js';
 import { emptyHint, pinOrder, screenTitle } from './library.js';
 import { useBaseSync } from './hooks/useBaseSync.js';
 import { useEdgeSwipe } from './hooks/useEdgeSwipe.js';
 import { useFolders } from './hooks/useFolders.js';
+import { useHistory } from './hooks/useHistory.js';
 import { useLikes } from './hooks/useLikes.js';
 import { useLibrary } from './hooks/useLibrary.js';
 import { useLocalMedia } from './hooks/useLocalMedia.js';
@@ -15,7 +16,9 @@ import { useLongPress } from './hooks/useLongPress.js';
 import { usePagination } from './hooks/usePagination.js';
 import { usePins } from './hooks/usePins.js';
 import { usePlayer } from './hooks/usePlayer.js';
+import { useSearches } from './hooks/useSearches.js';
 import { useVisible } from './hooks/useVisible.js';
+import { tileFor } from './cover.js';
 import { shareFile, shareLink } from './share.js';
 import { loadOverrides } from './meta.js';
 
@@ -29,6 +32,7 @@ import ListScreen from './ui/ListScreen.js';
 import OrderSheet from './ui/OrderSheet.js';
 import PlayerBar from './ui/PlayerBar.js';
 import PlayerScreen from './ui/PlayerScreen.js';
+import SearchResults from './ui/SearchResults.js';
 import TrackList from './ui/TrackList.js';
 import TrackSheet from './ui/TrackSheet.js';
 
@@ -62,6 +66,15 @@ const readLastScreen = () => {
 };
 const START = readLastScreen();
 
+// Сортировка треков на экране исполнителя помнится между открытиями.
+const readArtistSort = () => {
+  try {
+    return localStorage.getItem(ARTIST_SORT_KEY) === 'alpha' ? 'alpha' : 'base';
+  } catch (e) {
+    return 'base';
+  }
+};
+
 export default function App() {
   // Где мы и что открыто поверх экрана.
   const [screen, setScreen] = useState(START.screen);
@@ -69,6 +82,8 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [folderId, setFolderId] = useState(START.folderId);
   const [folderMenu, setFolderMenu] = useState(false);
+  const [historyMode, setHistoryMode] = useState('recent');
+  const [artistSort, setArtistSort] = useState(readArtistSort);
   const [menu, setMenu] = useState(null);
   const [notice, setNotice] = useState('');
   const [playerOpen, setPlayerOpen] = useState(false);
@@ -137,14 +152,22 @@ export default function App() {
     for (const t of local) map.set(t[0], t);
     return { ...library, byId: map };
   }, [library, local]);
-  const { likes, liked, toggleLike } = useLikes(YANDEX_IDS);
+  const { likes, liked, dislikes, disliked, toggleLike, toggleDislike } = useLikes(YANDEX_IDS);
   const { folders, newFolder, renameFolder, deleteFolder, addToFolder, removeFromFolder } =
     useFolders(setNotice);
   // Закреплённые исполнители: список и порядок пользователь задаёт сам.
   const { pins, pinned, pin, unpin, move } = usePins(setNotice);
+  const { history, recordPlay } = useHistory();
+  const { searches, addSearch, clearSearches } = useSearches();
   const pinsShown = useMemo(() => pinOrder(lib.unique, pins), [lib.unique, pins]);
   const artistCounts = useMemo(() => new Map(lib.allArtists), [lib.allArtists]);
   const [artistMenu, setArtistMenu] = useState(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ARTIST_SORT_KEY, artistSort);
+    } catch (e) {}
+  }, [artistSort]);
 
   // Запоминаем открытый экран: перезагрузка не должна выбрасывать на главную.
   useEffect(() => {
@@ -152,6 +175,14 @@ export default function App() {
       localStorage.setItem(LAST_KEY, JSON.stringify({ screen, artist, folderId }));
     } catch (e) {}
   }, [screen, artist, folderId]);
+  // Ввод в поиске записывается в последние запросы после короткой паузы.
+  useEffect(() => {
+    if (screen === 'home') return;
+    const q = query.trim();
+    if (q.length < 2) return;
+    const id = setTimeout(() => addSearch(q), 900);
+    return () => clearTimeout(id);
+  }, [query, screen, addSearch]);
   // Папку могли удалить, пока страница перезагружалась.
   useEffect(() => {
     if (screen === 'folder' && folderId && !folders.some((f) => f.id === folderId)) {
@@ -167,6 +198,8 @@ export default function App() {
     byId: lib.byId,
     visibleRef,
     onNotice: setNotice,
+    disliked,
+    onPlayStart: recordPlay,
   });
   const { now, playing, cached, busyCache, idbOk, toggleCache } = player;
 
@@ -194,12 +227,16 @@ export default function App() {
     artist,
     query,
     likes,
+    dislikes,
+    history,
+    historyMode,
     folders,
     folderId,
     cached,
     news,
     pins: pinsShown,
     local,
+    artistSort,
   });
 
   // Позиция прокрутки каждого списка: возвращаемся туда, где были.
@@ -287,6 +324,7 @@ export default function App() {
   const cacheMB = player.cacheBytes ? Math.max(1, Math.round(player.cacheBytes / 1048576)) : 0;
   const folderName = (folders.find((f) => f.id === folderId) || {}).name || 'Папка';
   const title = screenTitle(screen, { artist, folderName });
+  const searching = !!(view.search && view.search.active);
 
   // Обложка полного плеера стартует из мини-плеера и вырастает на своё место.
   const openPlayer = () => {
@@ -313,8 +351,20 @@ export default function App() {
   };
 
   const shuffle = () => {
-    // «Моя волна» идёт только по «Мне нравится» и только по играбельным трекам.
-    const pool = likes.map((id) => lib.byId.get(id)).filter((t) => t && t[4] !== -1);
+    // Верхняя «Моя волна»: случайный порядок из всех играбельных треков, кроме дизлайкнутых.
+    const pool = lib.unique.filter((t) => t[4] !== -1 && !disliked.has(t[0]));
+    if (!pool.length) {
+      setNotice('Нет доступных треков — проверь «Мне не нравится»');
+      return;
+    }
+    player.playWave(pool);
+  };
+
+  const shuffleLiked = () => {
+    // Нижняя «Моя волна»: только «Мне нравится», снимок на момент запуска.
+    const pool = likes
+      .map((id) => lib.byId.get(id))
+      .filter((t) => t && t[4] !== -1 && !disliked.has(t[0]));
     if (!pool.length) {
       setNotice(
         likes.length
@@ -344,6 +394,8 @@ export default function App() {
       setScreen('artist');
       setQuery('');
       setMenu(null);
+      setPlayerOpen(false);
+      setFromRect(null);
     }
   };
 
@@ -353,10 +405,46 @@ export default function App() {
     setScreen('artist');
     setQuery('');
     setMenu(null);
+    setPlayerOpen(false);
+    setFromRect(null);
+  };
+
+  const artistFromPlayer = (t) => {
+    const names = parts(t[1]);
+    if (!names.length) return;
+    if (names.length > 1) {
+      setMenu({ track: t, view: 'artists' });
+      return;
+    }
+    pickArtist(names[0]);
+  };
+
+  const commitSearch = (value) => {
+    const q = String(value == null ? query : value).trim();
+    if (q.length >= 2) addSearch(q);
+  };
+
+  const pickRecent = (text) => {
+    setQuery(text);
+    commitSearch(text);
+  };
+
+  const openSearchFolder = (f) => {
+    if (f.kind === 'folder') {
+      setFolderId(f.id);
+      go('folder');
+    } else {
+      go(f.kind);
+    }
   };
 
   const likeFromMenu = (t) => {
     toggleLike(t[0]);
+    setMenu(null);
+  };
+
+  const dislikeFromMenu = (t) => {
+    toggleDislike(t[0]);
     setMenu(null);
   };
 
@@ -411,6 +499,8 @@ export default function App() {
       screen === 'home' && (
         _jsx(HomeScreen, {
           likedCount: likes.length,
+          dislikedCount: dislikes.length,
+          historyCount: history.length,
           yandexCount: lib.yandexCount,
           localCount: local.length,
           cachedCount: cached.size,
@@ -423,6 +513,7 @@ export default function App() {
           notice: notice,
           syncing: syncing,
           onShuffle: shuffle,
+          onShuffleLiked: shuffleLiked,
           onOpen: go,
           onOpenFolder: (id) => {
             setFolderId(id);
@@ -434,20 +525,60 @@ export default function App() {
       )
 
       , screen !== 'home' && (
-        _jsxs(ListScreen, {
+        _jsx(ListScreen, {
           title: title,
           count: 
-            screen === 'artists'
-              ? view.visibleArtists.first.length + view.visibleArtists.rest.length
-              : view.visible.length
+            searching
+              ? view.search.short
+                ? 0
+                : view.search.tracks.length + view.search.artists.length + view.search.folders.length
+              : screen === 'artists'
+                ? view.visibleArtists.first.length + view.visibleArtists.rest.length
+                : view.visible.length
           ,
           query: query,
           onQuery: setQuery,
           placeholder: screen === 'artists' ? 'Найти исполнителя' : 'Исполнитель, трек или ссылка',
           onBack: back,
           onFolderMenu: screen === 'folder' ? () => setFolderMenu(true) : null,
+          onCommit: commitSearch,
+          recents: searches,
+          onPickRecent: pickRecent,
+          onClearRecents: clearSearches,
           swipe: swipe,
- children: [
+ children: 
+          searching ? (
+            _jsx(SearchResults, {
+              search: view.search,
+              query: query,
+              now: now,
+              playing: playing,
+              liked: liked,
+              cached: cached,
+              busyCache: busyCache,
+              idbOk: idbOk,
+              yandexIds: YANDEX_IDS,
+              onTapTrack: (t) => {
+                commitSearch(query);
+                tapTrack(t);
+              },
+              onDown: press.onDown,
+              onUp: press.onUp,
+              onContext: openMenu,
+              onLike: (t) => toggleLike(t[0]),
+              onCache: toggleCache,
+              onMenu: openMenu,
+              onPickArtist: (name) => {
+                commitSearch(query);
+                pickArtist(name);
+              },
+              onOpenFolder: (f) => {
+                commitSearch(query);
+                openSearchFolder(f);
+              },}
+            )
+          ) : (
+            _jsxs(_Fragment, { children: [
           screen !== 'artists' && view.visible.length > 0 && (
             _jsxs(ListBar, { count: view.visible.length, onPlayAll: playAll, children: [
               screen === 'folder' && (
@@ -493,6 +624,73 @@ export default function App() {
             ]})
           )
 
+          , screen === 'artist' && view.artistTop.length > 0 && (
+            _jsxs('section', { children: [
+              _jsx('div', { className: "group", children: "Часто слушаю" })
+              , _jsx(TrackList, {
+                items: view.artistTop,
+                now: now,
+                playing: playing,
+                liked: liked,
+                cached: cached,
+                busyCache: busyCache,
+                idbOk: idbOk,
+                yandexIds: YANDEX_IDS,
+                yandexMarks: false,
+                onTap: tapTrack,
+                onDown: press.onDown,
+                onUp: press.onUp,
+                onContext: openMenu,
+                onLike: (t) => toggleLike(t[0]),
+                onCache: toggleCache,
+                onMenu: openMenu,
+                empty: "",}
+              )
+            ]})
+          )
+
+          , screen === 'artist' && view.visible.length > 1 && (
+            _jsxs('div', { className: "seg", role: "tablist", 'aria-label': "Сортировка треков" , children: [
+              _jsx('button', {
+                className: `seg-btn${artistSort === 'base' ? ' on' : ''}`,
+                role: "tab",
+                'aria-selected': artistSort === 'base',
+                onClick: () => setArtistSort('base'),
+ children: "Как в базе"
+
+              })
+              , _jsx('button', {
+                className: `seg-btn${artistSort === 'alpha' ? ' on' : ''}`,
+                role: "tab",
+                'aria-selected': artistSort === 'alpha',
+                onClick: () => setArtistSort('alpha'),
+ children: "По алфавиту"
+
+              })
+            ]})
+          )
+
+          , screen === 'history' && (
+            _jsxs('div', { className: "seg", role: "tablist", 'aria-label': "Сортировка истории" , children: [
+              _jsx('button', {
+                className: `seg-btn${historyMode === 'recent' ? ' on' : ''}`,
+                role: "tab",
+                'aria-selected': historyMode === 'recent',
+                onClick: () => setHistoryMode('recent'),
+ children: "Недавно"
+
+              })
+              , _jsx('button', {
+                className: `seg-btn${historyMode === 'frequent' ? ' on' : ''}`,
+                role: "tab",
+                'aria-selected': historyMode === 'frequent',
+                onClick: () => setHistoryMode('frequent'),
+ children: "Часто слушаю"
+
+              })
+            ]})
+          )
+
           , screen === 'artists' && (
             _jsx(ArtistDirectory, {
               first: view.visibleArtists.first,
@@ -535,7 +733,24 @@ export default function App() {
               ,}
             )
           )
-        ]})
+
+          , screen === 'artist' && view.artistSimilar.length > 0 && (
+            _jsxs('section', { children: [
+              _jsx('div', { className: "group", children: "Похожие исполнители" })
+              , view.artistSimilar.map(([name, count]) => (
+                _jsxs('button', { className: "arow", onClick: () => pickArtist(name), children: [
+                  _jsx('span', { className: "atile", style: { background: tileFor(name) }, children: 
+                    letter(name)
+                  })
+                  , _jsx('span', { className: "aname", children: name})
+                  , _jsx('span', { className: "acount", children: count})
+                ]}, name)
+              ))
+            ]})
+          )
+            ]})
+          )
+        })
       )
 
       , notice && screen !== 'home' && !player.error && (
@@ -573,6 +788,7 @@ export default function App() {
           dur: player.dur,
           queueCount: player.queue.length,
           liked: liked.has(now[0]),
+          disliked: disliked.has(now[0]),
           cached: cached.has(now[0]),
           cacheBusy: busyCache.has(now[0]),
           idbOk: idbOk,
@@ -590,7 +806,9 @@ export default function App() {
           onToggleShuffle: player.toggleShuffle,
           onCycleRepeat: player.cycleRepeat,
           onLike: () => toggleLike(now[0]),
-          onCache: () => toggleCache(now),}
+          onDislike: () => toggleDislike(now[0]),
+          onCache: () => toggleCache(now),
+          onArtist: artistFromPlayer,}
         )
       )
 
@@ -650,6 +868,7 @@ export default function App() {
           track: menu.track,
           view: menu.view,
           liked: liked.has(menu.track[0]),
+          disliked: disliked.has(menu.track[0]),
           folders: folders,
           screen: screen,
           folderName: folderName,
@@ -666,6 +885,7 @@ export default function App() {
           onGoArtist: goArtist,
           onPickArtist: pickArtist,
           onToggleLike: likeFromMenu,
+          onToggleDislike: dislikeFromMenu,
           onShareLink: shareTrackLink,
           onShareFile: shareTrackFile,
           onAddToLiked: addToLiked,
