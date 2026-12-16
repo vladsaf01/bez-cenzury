@@ -96,8 +96,49 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
   const orderPosRef = useRef(-1);
   // Прежний порядок: при новом включении «Перемешать» он не должен повториться.
   const lastShuffleRef = useRef(null);
-  // Актуальные действия для Media Session (обработчики ставятся один раз при старте).
+  // Актуальные действия для Media Session.
   const actionsRef = useRef({});
+
+  // Кнопки системного виджета: play/pause, prev/next и перемотка в шторке.
+  // На iOS обработчики нужно ставить заново в момент реального старта звука,
+  // а дефолтные ±10 сек (seekbackward/seekforward) явно сбрасывать — иначе они
+  // перекрывают previoustrack/nexttrack.
+  const registerMediaActions = () => {
+    try {
+      const ms = mediaSession();
+      if (!ms || typeof ms.setActionHandler !== 'function') return;
+      const bind = (action, fn) => {
+        try {
+          ms.setActionHandler(action, fn);
+        } catch (e) {}
+      };
+      bind('seekbackward', null);
+      bind('seekforward', null);
+      bind('play', () => {
+        const run = actionsRef.current.play;
+        if (run) run();
+      });
+      bind('pause', () => {
+        const run = actionsRef.current.pause;
+        if (run) run();
+      });
+      bind('previoustrack', () => {
+        const run = actionsRef.current.step;
+        if (run) run(-1);
+      });
+      bind('nexttrack', () => {
+        const run = actionsRef.current.step;
+        if (run) run(1);
+      });
+      bind('seekto', (details) => {
+        try {
+          const run = actionsRef.current.seek;
+          const to = details && typeof details.seekTime === 'number' ? details.seekTime : null;
+          if (run && to !== null && to >= 0) run(to);
+        } catch (e) {}
+      });
+    } catch (e) {}
+  };
 
   // Плеер живёт вне документа: ошибка загрузки файла тогда не всплывает до window,
   // и приложение не падает целиком, а просто показывает сообщение.
@@ -108,6 +149,10 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       setPlaying(true);
       // Файл пошёл — прошлая ошибка больше не актуальна.
       setError('');
+    };
+    const onPlaying = () => {
+      // Именно в этот момент iOS принимает prev/next вместо ±10 сек.
+      registerMediaActions();
     };
     const onPause = () => setPlaying(false);
     const onTime = () => setPos(a.currentTime || 0);
@@ -123,6 +168,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       if (fn) fn();
     };
     a.addEventListener('play', onPlay);
+    a.addEventListener('playing', onPlaying);
     a.addEventListener('pause', onPause);
     a.addEventListener('timeupdate', onTime);
     a.addEventListener('loadedmetadata', onMeta);
@@ -131,6 +177,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     audio.current = a;
     return () => {
       a.removeEventListener('play', onPlay);
+      a.removeEventListener('playing', onPlaying);
       a.removeEventListener('pause', onPause);
       a.removeEventListener('timeupdate', onTime);
       a.removeEventListener('loadedmetadata', onMeta);
@@ -145,40 +192,14 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
     };
   }, []);
 
-  // Кнопки системного виджета: play/pause, prev/next и перемотка в шторке.
-  // seekbackward/seekforward намеренно не регистрируем, чтобы iOS не показывал ±10 сек.
+  // Перерегистрируем действия при смене трека и старте/возобновлении воспроизведения.
   useEffect(() => {
-    const ms = mediaSession();
-    if (!ms || typeof ms.setActionHandler !== 'function') return;
-    const bind = (action, fn) => {
-      try {
-        ms.setActionHandler(action, fn);
-      } catch (e) {}
-    };
-    bind('play', () => {
-      const run = actionsRef.current.play;
-      if (run) run();
-    });
-    bind('pause', () => {
-      const run = actionsRef.current.pause;
-      if (run) run();
-    });
-    bind('previoustrack', () => {
-      const run = actionsRef.current.step;
-      if (run) run(-1);
-    });
-    bind('nexttrack', () => {
-      const run = actionsRef.current.step;
-      if (run) run(1);
-    });
-    bind('seekto', (details) => {
-      try {
-        const run = actionsRef.current.seek;
-        const to = details && typeof details.seekTime === 'number' ? details.seekTime : null;
-        if (run && to !== null && to >= 0) run(to);
-      } catch (e) {}
-    });
-  }, []);
+    if (now) registerMediaActions();
+  }, [now]);
+
+  useEffect(() => {
+    if (playing) registerMediaActions();
+  }, [playing]);
 
   // Обложка приходит асинхронно — обновляем метаданные, когда она появилась.
   useEffect(() => {
@@ -298,6 +319,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice }) {
       setFromCache(disk);
       a.src = url;
       await a.play();
+      registerMediaActions();
     } catch (e) {
       if (seq !== playSeq.current) return;
       const blocked = e && e.name === 'NotAllowedError';
