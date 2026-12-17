@@ -2,7 +2,7 @@ import {jsxs as _jsxs, jsx as _jsx} from "react/jsx-runtime";// Плитка к�
 import Cover from '../cover.js';
 import Icon from './Icon.js';
 
-export default function Tile({ icon, covers = [], title, sub, onClick }) {
+export default function Tile({ icon, emoji, covers = [], title, sub, onClick }) {
   const list = covers.slice(0, 4);
   const n = list.length;
   return (
@@ -15,9 +15,10 @@ export default function Tile({ icon, covers = [], title, sub, onClick }) {
         })
       ) : (
         _jsx('span', { className: "tile-art tile-fallback" , children: 
-          _jsx(Icon, { name: icon, size: 18,} )
+          emoji ? _jsx('span', { className: "tile-emoji", children: emoji}) : _jsx(Icon, { name: icon, size: 18,} )
         })
       )
+      , n > 0 && emoji ? _jsx('span', { className: "tile-emoji-badge", children: emoji}) : null
       , _jsxs('span', { className: "tile-txt", children: [
         _jsx('span', { className: "tile-title", children: title})
         , _jsx('span', { className: "tile-sub", children: sub})

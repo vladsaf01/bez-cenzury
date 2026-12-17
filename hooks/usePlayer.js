@@ -696,36 +696,55 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     setQueue((q) => q.filter((_, i) => i !== index));
   };
 
-  const moveQueue = (index, dir) => {
-    const j = index + dir;
-    if (index < 0 || index >= queue.length || j < 0 || j >= queue.length) return;
-    const id = queue[index];
+  const moveQueueTo = (from, to) => {
+    if (from < 0 || from >= queue.length) return;
+    const dest = Math.max(0, Math.min(queue.length - 1, to));
+    if (dest === from) return;
+    const id = queue[from];
+    const next = queue.slice();
+    next.splice(from, 1);
+    next.splice(dest, 0, id);
     if (waveActiveRef.current) {
       const wb = waveBaseRef.current;
       const bi = wb.findIndex((t) => t[0] === id);
       if (bi >= 0) {
-        const bj = bi + dir;
-        if (bj >= 0 && bj < wb.length) [wb[bi], wb[bj]] = [wb[bj], wb[bi]];
+        const [item] = wb.splice(bi, 1);
+        const waveIds = new Set(wb.map((t) => t[0]));
+        let at = 0;
+        for (let k = 0; k < dest; k++) if (waveIds.has(next[k])) at++;
+        wb.splice(at, 0, item);
       } else {
         const m = manualIdsRef.current;
         const mi = m.indexOf(id);
         if (mi >= 0) {
-          const mj = mi + dir;
-          if (mj >= 0 && mj < m.length) [m[mi], m[mj]] = [m[mj], m[mi]];
+          const [item] = m.splice(mi, 1);
+          const manIds = new Set(m);
+          let at = 0;
+          for (let k = 0; k < dest; k++) if (manIds.has(next[k])) at++;
+          m.splice(at, 0, item);
         }
       }
     } else {
-      const m = manualIdsRef.current.slice();
-      if (m[index] !== undefined && m[j] !== undefined) {
-        [m[index], m[j]] = [m[j], m[index]];
-        manualIdsRef.current = m;
-      }
+      manualIdsRef.current = next.slice();
     }
-    setQueue((q) => {
-      const next = q.slice();
-      [next[index], next[j]] = [next[j], next[index]];
-      return next;
-    });
+    setQueue(next);
+  };
+
+  const moveQueue = (index, dir) => moveQueueTo(index, index + dir);
+
+  // Тап по треку в очереди: сразу переключаем на него.
+  const playFromQueue = (index) => {
+    const id = queue[index];
+    if (id === undefined) return false;
+    const t = byId.get(id);
+    if (!t || t[4] === -1) return false;
+    if (!waveActiveRef.current) {
+      const next = queue.filter((_, i) => i !== index);
+      manualIdsRef.current = next.slice();
+      setQueue(next);
+    }
+    startTrack(t);
+    return true;
   };
 
   // Сколько места занимает скачанное.
@@ -828,5 +847,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     toQueue,
     removeFromQueue,
     moveQueue,
+    moveQueueTo,
+    playFromQueue,
   };
 }

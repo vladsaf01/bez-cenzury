@@ -1,4 +1,4 @@
-import {jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment} from "react/jsx-runtime";// Полный плеер: обложка на атмосферном фоне, звуковая волна-прогресс, управление, лайк/дизлайк/скачивание и очередь.
+import {jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment} from "react/jsx-runtime"; function _nullishCoalesce(lhs, rhsFn) { if (lhs != null) { return lhs; } else { return rhsFn(); } } function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; }// Полный плеер: обложка на атмосферном фоне, звуковая волна-прогресс, управление, лайк/дизлайк/скачивание и очередь.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Cover, { tileFor } from '../cover.js';
 import { clock, letter } from '../format.js';
@@ -93,6 +93,334 @@ function Waveform({ pos, dur, seed, onSeek }) {
   );
 }
 
+const QUEUE_HOLD_MS = 340;
+const QUEUE_CANCEL_PX = 8;
+
+function QueueSheet({ items, currentId, onClose, onRemove, onMove, onMoveTo, onSelect }) {
+  const [drag, setDrag] = useState(null);
+  const sheetRef = useRef(null);
+  const listRef = useRef(null);
+  const pressRef = useRef(null);
+  const dragRef = useRef(null);
+  const holdTimer = useRef(0);
+  const autoTimer = useRef(0);
+  const suppressClick = useRef(false);
+  const cleanupRef = useRef(null);
+  const propsRef = useRef({});
+  propsRef.current = { items, onMoveTo, onSelect };
+
+  const clearTimer = () => {
+    clearTimeout(holdTimer.current);
+    holdTimer.current = 0;
+  };
+
+  const clearAuto = () => {
+    clearInterval(autoTimer.current);
+    autoTimer.current = 0;
+  };
+
+  const clearListeners = () => {
+    if (cleanupRef.current) {
+      cleanupRef.current();
+      cleanupRef.current = null;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      clearTimer();
+      clearAuto();
+      clearListeners();
+    },
+    [],
+  );
+
+  const computeTarget = (clientY) => {
+    const dr = dragRef.current;
+    const listEl = listRef.current;
+    if (!dr || !listEl) return dr ? dr.to : 0;
+    const contentY = clientY - listEl.getBoundingClientRect().top;
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < dr.centers.length; i++) {
+      const d = Math.abs(contentY - dr.centers[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return Math.max(0, Math.min(dr.centers.length - 1, best));
+  };
+
+  const updateDrag = (clientY) => {
+    const dr = dragRef.current;
+    if (!dr) return;
+    dr.lastClientY = clientY;
+    const sheet = sheetRef.current;
+    const scrollDelta = sheet ? sheet.scrollTop - dr.startScroll : 0;
+    const dy = clientY - dr.startY + scrollDelta;
+    const to = computeTarget(clientY);
+    const lineTop = Math.max(0, (_nullishCoalesce(dr.centers[to], () => ( 0))) - dr.height / 2);
+    dr.to = to;
+    dr.lastDy = dy;
+    setDrag({ from: dr.from, to, dy, height: dr.height, lineTop });
+  };
+
+  const activateDrag = () => {
+    const press = pressRef.current;
+    if (!press) return;
+    const listEl = listRef.current;
+    if (!listEl) return;
+    const rowEls = [...listEl.querySelectorAll('.qrow')];
+    const listRect = listEl.getBoundingClientRect();
+    const centers = rowEls.map((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2 - listRect.top;
+    });
+    const rect = _optionalChain([rowEls, 'access', _ => _[press.index], 'optionalAccess', _2 => _2.getBoundingClientRect, 'call', _3 => _3()]) || press.rect;
+    const height = rect ? rect.height : 60;
+    const sheet = sheetRef.current;
+    dragRef.current = {
+      from: press.index,
+      to: press.index,
+      startY: press.startY,
+      startX: press.startX,
+      height,
+      centers,
+      startScroll: sheet ? sheet.scrollTop : 0,
+      lastClientY: press.startY,
+      lastDy: 0,
+    };
+    press.active = true;
+    suppressClick.current = true;
+    setDrag({
+      from: press.index,
+      to: press.index,
+      dy: 0,
+      height,
+      lineTop: Math.max(0, (_nullishCoalesce(centers[press.index], () => ( 0))) - height / 2),
+    });
+    clearAuto();
+    autoTimer.current = setInterval(() => {
+      const dr = dragRef.current;
+      const sh = sheetRef.current;
+      if (!dr || !sh) return;
+      const box = sh.getBoundingClientRect();
+      let delta = 0;
+      if (dr.lastClientY < box.top + 72) delta = -32;
+      else if (dr.lastClientY > box.bottom - 72) delta = 32;
+      if (!delta) return;
+      const before = sh.scrollTop;
+      sh.scrollTop = Math.max(0, sh.scrollTop + delta);
+      if (sh.scrollTop !== before) updateDrag(dr.lastClientY);
+    }, 16);
+  };
+
+  const finish = (cancelled) => {
+    clearTimer();
+    clearAuto();
+    clearListeners();
+    const press = pressRef.current;
+    const dr = dragRef.current;
+    pressRef.current = null;
+    dragRef.current = null;
+    if (dr) {
+      let dest = dr.to;
+      const sh = sheetRef.current;
+      if (sh && dr.lastClientY != null) {
+        const box = sh.getBoundingClientRect();
+        if (dr.lastClientY <= box.top + 16) dest = 0;
+        else if (dr.lastClientY >= box.bottom - 16) dest = dr.centers.length - 1;
+      }
+      suppressClick.current = true;
+      if (!cancelled && dest !== dr.from) {
+        const moveFn = propsRef.current.onMoveTo;
+        if (moveFn) moveFn(dr.from, dest);
+      }
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 260);
+      setDrag(null);
+      return;
+    }
+    if (press && !cancelled && !press.active) {
+      suppressClick.current = true;
+      const select = propsRef.current.onSelect;
+      if (select) select(press.index, press.item);
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 260);
+    }
+  };
+
+  const startPress = (e, index, item) => {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    clearTimer();
+    clearListeners();
+    const rowEl = e.currentTarget;
+    pressRef.current = {
+      index,
+      item,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      rect: rowEl.getBoundingClientRect(),
+      active: false,
+    };
+    suppressClick.current = false;
+    const move = (ev) => {
+      const press = pressRef.current;
+      if (!press) return;
+      if (!press.active) {
+        const dx = ev.clientX - press.startX;
+        const dy = ev.clientY - press.startY;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > QUEUE_CANCEL_PX) finish(true);
+        return;
+      }
+      if (ev.cancelable) ev.preventDefault();
+      updateDrag(ev.clientY);
+    };
+    const up = () => finish(false);
+    const cancel = () => finish(true);
+    const preventTouch = (ev) => {
+      if (dragRef.current && ev.cancelable) ev.preventDefault();
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    document.addEventListener('touchmove', preventTouch, { passive: false });
+    cleanupRef.current = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('touchmove', preventTouch);
+    };
+    holdTimer.current = setTimeout(activateDrag, QUEUE_HOLD_MS);
+  };
+
+  const rowClick = (e, pos, item) => {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      e.preventDefault();
+      return;
+    }
+    if (onSelect) onSelect(pos, item);
+  };
+
+  return (
+    _jsx('div', { className: "sheet-wrap qsheet" , onClick: onClose, children: 
+      _jsxs('div', { className: "sheet", ref: sheetRef, onClick: (e) => e.stopPropagation(), children: [
+        _jsxs('div', { className: "sheet-head", children: [
+          _jsxs('div', { className: "sheet-txt", children: [
+            _jsx('div', { className: "sheet-title", children: "Очередь"})
+            , _jsx('div', { className: "sheet-art", children: items.length ? `${items.length}` : 'пусто'})
+          ]})
+          , _jsx('button', { className: "sheet-x", 'aria-label': "Закрыть", onClick: onClose, children: 
+            _jsx(Icon, { name: "close", size: 16,} )
+          })
+        ]})
+        , items.length === 0 ? (
+          _jsx('div', { className: "menu", children: 
+            _jsx('p', { className: "hint q-empty" , children: "Очередь пуста" })
+          })
+        ) : (
+          _jsxs('div', { className: `menu qlist${drag ? ' q-dragging' : ''}`, ref: listRef, children: [
+            drag ? _jsx('div', { className: "q-drop-line", style: { top: `${drag.lineTop}px` },} ) : null
+            , items.map((item, pos) => {
+              const t = item.track;
+              const isDragged = drag && drag.from === pos;
+              const shifted =
+                drag &&
+                ((drag.to > drag.from && pos > drag.from && pos <= drag.to) ||
+                  (drag.to < drag.from && pos >= drag.to && pos < drag.from));
+              const style = isDragged
+                ? { transform: `translateY(${drag.dy}px) scale(0.965)` }
+                : shifted
+                  ? { transform: `translateY(${drag.to > drag.from ? -drag.height : drag.height}px)` }
+                  : undefined;
+              return (
+                _jsxs('div', {
+
+                  className: `qrow${item.id === currentId ? ' current' : ''}${isDragged ? ' dragging' : ''}${shifted ? ' shifting' : ''}`,
+                  style: style,
+                  role: "button",
+                  tabIndex: 0,
+                  onPointerDown: (e) => startPress(e, pos, item),
+                  onClick: (e) => rowClick(e, pos, item),
+                  onKeyDown: (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (onSelect) onSelect(pos, item);
+                    }
+                  },
+ children: [
+                  t ? (
+                    _jsx(Cover, { track: t, size: 42,} )
+                  ) : (
+                    _jsx('div', {
+                      className: "cover ph" ,
+                      style: {
+                        width: 42,
+                        height: 42,
+                        borderRadius: 8,
+                        background: tileFor(item.id),
+                        fontSize: 12,
+                      },
+ children: 
+                      letter(item.id)
+                    })
+                  )
+                  , _jsxs('div', { className: "q-txt", children: [
+                    _jsx('div', { className: "q-title", children: t ? t[2] : item.id})
+                    , _jsx('div', { className: "q-art", children: t ? t[1] || '—' : ''})
+                  ]})
+                  , _jsx('button', {
+                    className: "q-btn",
+                    'aria-label': "Выше",
+                    disabled: pos === 0,
+                    onPointerDown: (e) => e.stopPropagation(),
+                    onClick: (e) => {
+                      e.stopPropagation();
+                      onMove && onMove(item.index, -1);
+                    },
+ children: "↑"
+
+                  })
+                  , _jsx('button', {
+                    className: "q-btn",
+                    'aria-label': "Ниже",
+                    disabled: pos === items.length - 1,
+                    onPointerDown: (e) => e.stopPropagation(),
+                    onClick: (e) => {
+                      e.stopPropagation();
+                      onMove && onMove(item.index, 1);
+                    },
+ children: "↓"
+
+                  })
+                  , _jsx('button', {
+                    className: "q-btn q-del" ,
+                    'aria-label': "Убрать из очереди"  ,
+                    onPointerDown: (e) => e.stopPropagation(),
+                    onClick: (e) => {
+                      e.stopPropagation();
+                      onRemove && onRemove(item.index);
+                    },
+ children: 
+                    _jsx(Icon, { name: "close", size: 15,} )
+                  })
+                ]}, `${item.id}-${item.index}`)
+              );
+            })
+          ]})
+        )
+      ]})
+    })
+  );
+}
+
 export default function PlayerScreen({
   track,
   from,
@@ -118,12 +446,15 @@ export default function PlayerScreen({
   onToggleShuffle,
   onCycleRepeat,
   onLike,
+  onLikeLongPress,
   onDislike,
   onCache,
   onArtist,
   onTrackWave,
   onQueueRemove,
   onQueueMove,
+  onQueueMoveTo,
+  onQueueSelect,
 }) {
   const [size, setSize] = useState(() => {
     if (typeof window === 'undefined') return 300;
@@ -351,7 +682,12 @@ export default function PlayerScreen({
                 })
                 , _jsx('div', { className: "ps-title", children: track[2]})
               ]})
-              , _jsx(Heart, { on: liked, big: true, onClick: onLike,} )
+              , _jsx(Heart, {
+                on: liked,
+                big: true,
+                onClick: onLike,
+                onLongPress: () => onLikeLongPress && onLikeLongPress(track),}
+              )
             ]})
           }, `t-${track[0]}`)
 
@@ -414,79 +750,15 @@ export default function PlayerScreen({
       ]})
 
       , queueOpen && (
-        _jsx('div', { className: "sheet-wrap qsheet" , onClick: () => setQueueOpen(false), children: 
-          _jsxs('div', { className: "sheet", onClick: (e) => e.stopPropagation(), children: [
-            _jsxs('div', { className: "sheet-head", children: [
-              _jsxs('div', { className: "sheet-txt", children: [
-                _jsx('div', { className: "sheet-title", children: "Очередь"})
-                , _jsx('div', { className: "sheet-art", children: 
-                  queueItems.length ? `${queueItems.length}` : 'пусто'
-                })
-              ]})
-              , _jsx('button', { className: "sheet-x", 'aria-label': "Закрыть", onClick: () => setQueueOpen(false), children: 
-                _jsx(Icon, { name: "close", size: 16,} )
-              })
-            ]})
-            , queueItems.length === 0 ? (
-              _jsx('div', { className: "menu", children: 
-                _jsx('p', { className: "hint q-empty" , children: "Очередь пуста" })
-              })
-            ) : (
-              _jsx('div', { className: "menu qlist" , children: 
-                queueItems.map((item, pos) => {
-                  const t = item.track;
-                  return (
-                    _jsxs('div', { className: "qrow", children: [
-                      t ? (
-                        _jsx(Cover, { track: t, size: 42,} )
-                      ) : (
-                        _jsx('div', {
-                          className: "cover ph" ,
-                          style: {
-                            width: 42,
-                            height: 42,
-                            borderRadius: 8,
-                            background: tileFor(item.id),
-                            fontSize: 12,
-                          },
- children: 
-                          letter(item.id)
-                        })
-                      )
-                      , _jsxs('div', { className: "q-txt", children: [
-                        _jsx('div', { className: "q-title", children: t ? t[2] : item.id})
-                        , _jsx('div', { className: "q-art", children: t ? t[1] || '—' : ''})
-                      ]})
-                      , _jsx('button', {
-                        className: "q-btn",
-                        'aria-label': "Выше",
-                        disabled: pos === 0,
-                        onClick: () => onQueueMove && onQueueMove(item.index, -1),
- children: "↑"
-
-                      })
-                      , _jsx('button', {
-                        className: "q-btn",
-                        'aria-label': "Ниже",
-                        disabled: pos === queueItems.length - 1,
-                        onClick: () => onQueueMove && onQueueMove(item.index, 1),
- children: "↓"
-
-                      })
-                      , _jsx('button', {
-                        className: "q-btn q-del" ,
-                        'aria-label': "Убрать из очереди"  ,
-                        onClick: () => onQueueRemove && onQueueRemove(item.index),
- children: 
-                        _jsx(Icon, { name: "close", size: 15,} )
-                      })
-                    ]}, `${item.id}-${item.index}`)
-                  );
-                })
-              })
-            )
-          ]})
-        })
+        _jsx(QueueSheet, {
+          items: queueItems,
+          currentId: track[0],
+          onClose: () => setQueueOpen(false),
+          onRemove: onQueueRemove,
+          onMove: onQueueMove,
+          onMoveTo: onQueueMoveTo,
+          onSelect: onQueueSelect,}
+        )
       )
     ]})
   );

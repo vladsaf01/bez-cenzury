@@ -29,6 +29,8 @@ import BottomNav from './ui/BottomNav.js';
 import Chips from './ui/Chips.js';
 import ArtistSheet from './ui/ArtistSheet.js';
 import FolderSheet from './ui/FolderSheet.js';
+import FolderEditSheet from './ui/FolderEditSheet.js';
+import LikeFolderMenu from './ui/LikeFolderMenu.js';
 import HomeScreen from './ui/HomeScreen.js';
 import ListBar from './ui/ListBar.js';
 import ListScreen from './ui/ListScreen.js';
@@ -85,6 +87,8 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [folderId, setFolderId] = useState(START.folderId);
   const [folderMenu, setFolderMenu] = useState(false);
+  const [folderEdit, setFolderEdit] = useState(null);
+  const [likeMenu, setLikeMenu] = useState(null);
   const [historyMode, setHistoryMode] = useState('recent');
   const [artistSort, setArtistSort] = useState(readArtistSort);
   const [menu, setMenu] = useState(null);
@@ -325,7 +329,8 @@ export default function App() {
   }, [notice, syncing]);
 
   const cacheMB = player.cacheBytes ? Math.max(1, Math.round(player.cacheBytes / 1048576)) : 0;
-  const folderName = (folders.find((f) => f.id === folderId) || {}).name || 'Папка';
+  const currentFolder = folders.find((f) => f.id === folderId) || null;
+  const folderName = (currentFolder || {}).name || 'Папка';
   const title = screenTitle(screen, { artist, folderName });
   const searching = !!(view.search && view.search.active);
 
@@ -390,6 +395,14 @@ export default function App() {
       folders: folderCovers,
     };
   }, [lib.unique, lib.byId, likes, dislikes, history, cached, local, folders]);
+
+  // Порядок в меню долгого нажатия: стандартные, «Мне нравится», затем свои.
+  const likeFolderItems = useMemo(() => {
+    const likedFolder = { id: 'sys:liked-folder', name: 'Мне нравится', emoji: '💜', liked: true, ids: likes };
+    const builtins = folders.filter((f) => f.builtin);
+    const users = folders.filter((f) => !f.builtin);
+    return [...builtins, likedFolder, ...users];
+  }, [folders, likes]);
 
   // Шапка экрана исполнителя: аватар и имя вместо длинного пояснения.
   const artistHeader =
@@ -608,8 +621,32 @@ export default function App() {
   const addToFolderAndClose = (fid, t) => {
     addToFolder(fid, t[0]);
     const f = folders.find((x) => x.id === fid);
-    setNotice(`Добавлено в «${f ? f.name : 'папку'}»`);
+    setNotice(`Добавлено в «${f ? `${f.emoji || '📁'} ${f.name}` : 'папку'}»`);
     setMenu(null);
+  };
+
+  const openLikeFolders = (t) => setLikeMenu(t);
+
+  const pickLikeFolder = (f) => {
+    const t = likeMenu;
+    if (!t) return;
+    if (f.liked) {
+      const had = liked.has(t[0]);
+      toggleLike(t[0]);
+      setNotice(had ? 'Убрано из «Мне нравится»' : 'Добавлено в «Мне нравится»');
+    } else {
+      const folder = folders.find((x) => x.id === f.id);
+      if (folder) {
+        if (folder.ids.includes(t[0])) {
+          removeFromFolder(folder.id, t[0]);
+          setNotice(`Убрано из «${folder.emoji || '📁'} ${folder.name}»`);
+        } else {
+          addToFolder(folder.id, t[0]);
+          setNotice(`Добавлено в «${folder.emoji || '📁'} ${folder.name}»`);
+        }
+      }
+    }
+    setLikeMenu(null);
   };
 
   const downloadFolder = () => {
@@ -676,7 +713,7 @@ export default function App() {
             setFolderId(id);
             go('folder');
           },
-          onNewFolder: () => newFolder(null),
+          onNewFolder: () => setFolderEdit({ mode: 'new', trackId: null }),
           onDismissNotice: () => setNotice(''),}
         )
       )
@@ -699,7 +736,7 @@ export default function App() {
           onQuery: setQuery,
           placeholder: screen === 'artists' ? 'Найти исполнителя' : 'Исполнитель, трек или ссылка',
           onBack: back,
-          onFolderMenu: screen === 'folder' ? () => setFolderMenu(true) : null,
+          onFolderMenu: screen === 'folder' && currentFolder && !currentFolder.builtin ? () => setFolderMenu(true) : null,
           onCommit: commitSearch,
           recents: searches,
           onPickRecent: pickRecent,
@@ -727,6 +764,7 @@ export default function App() {
               onUp: press.onUp,
               onContext: openMenu,
               onLike: (t) => toggleLike(t[0]),
+              onLikeLongPress: openLikeFolders,
               onCache: toggleCache,
               onMenu: openMenu,
               onPickArtist: (name) => {
@@ -792,6 +830,7 @@ export default function App() {
                 onUp: press.onUp,
                 onContext: openMenu,
                 onLike: (t) => toggleLike(t[0]),
+                onLikeLongPress: openLikeFolders,
                 onCache: toggleCache,
                 onMenu: openMenu,
                 empty: "",}
@@ -866,6 +905,7 @@ export default function App() {
               onUp: press.onUp,
               onContext: openMenu,
               onLike: (t) => toggleLike(t[0]),
+              onLikeLongPress: openLikeFolders,
               onCache: toggleCache,
               onMenu: openMenu,
               empty: emptyHint(screen),
@@ -961,29 +1001,37 @@ export default function App() {
           onToggleShuffle: player.toggleShuffle,
           onCycleRepeat: player.cycleRepeat,
           onLike: () => toggleLike(now[0]),
+          onLikeLongPress: openLikeFolders,
           onDislike: () => toggleDislike(now[0]),
           onCache: () => toggleCache(now),
           onArtist: artistFromPlayer,
           onTrackWave: waveByTrack,
           onQueueRemove: player.removeFromQueue,
-          onQueueMove: player.moveQueue,}
+          onQueueMove: player.moveQueue,
+          onQueueMoveTo: player.moveQueueTo,
+          onQueueSelect: player.playFromQueue,}
         )
       )
 
       , orderOpen && _jsx(OrderSheet, { onClose: () => setOrderOpen(false), onOrder: orderTrack,} )
 
-      , folderMenu && screen === 'folder' && (
+      , folderMenu && screen === 'folder' && currentFolder && !currentFolder.builtin && (
         _jsx(FolderSheet, {
-          name: folderName,
+          name: currentFolder.name,
+          emoji: currentFolder.emoji,
           count: view.visible.length,
           onClose: () => setFolderMenu(false),
-          onRename: () => {
-            const name = prompt('Название папки', folderName);
-            if (name !== null) renameFolder(folderId, name);
+          onEdit: () => {
             setFolderMenu(false);
+            setFolderEdit({
+              mode: 'edit',
+              folderId: currentFolder.id,
+              name: currentFolder.name,
+              emoji: currentFolder.emoji,
+            });
           },
           onDelete: () => {
-            if (confirm(`Удалить папку «${folderName}»? Треки останутся в коллекции.`)) {
+            if (confirm(`Удалить папку «${currentFolder.emoji || '📁'} ${currentFolder.name}»? Треки останутся в коллекции.`)) {
               deleteFolder(folderId);
               setFolderMenu(false);
               setFolderId(null);
@@ -992,6 +1040,31 @@ export default function App() {
               setFolderMenu(false);
             }
           },}
+        )
+      )
+
+      , folderEdit && (
+        _jsx(FolderEditSheet, {
+          title: folderEdit.mode === 'edit' ? 'Изменить папку' : 'Новая папка',
+          submitLabel: folderEdit.mode === 'edit' ? 'Сохранить' : 'Создать',
+          initialName: folderEdit.name || '',
+          initialEmoji: folderEdit.emoji || '🔥',
+          onClose: () => setFolderEdit(null),
+          onSubmit: (name, emoji) => {
+            if (folderEdit.mode === 'edit') renameFolder(folderEdit.folderId, name, emoji);
+            else newFolder(name, emoji, folderEdit.trackId || null);
+            setFolderEdit(null);
+          },}
+        )
+      )
+
+      , likeMenu && (
+        _jsx(LikeFolderMenu, {
+          track: likeMenu,
+          folders: likeFolderItems,
+          liked: liked.has(likeMenu[0]),
+          onPick: pickLikeFolder,
+          onClose: () => setLikeMenu(null),}
         )
       )
 
@@ -1050,8 +1123,8 @@ export default function App() {
           onAddToLiked: addToLiked,
           onAddToFolder: addToFolderAndClose,
           onNewFolder: (t) => {
-            newFolder(t[0]);
             setMenu(null);
+            setFolderEdit({ mode: 'new', trackId: t[0] });
           },
           onRemoveFromFolder: (t) => {
             removeFromFolder(folderId, t[0]);

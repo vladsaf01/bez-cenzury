@@ -154,12 +154,17 @@ export default function TrackSheet({
           _jsxs('div', { className: "menu", children: [
             _jsx('div', { className: "menu-h", children: "Куда добавить" })
             , _jsxs('button', { className: "mi", onClick: () => onAddToLiked(track), children: [
-              _jsx('span', { className: "mi-t", children: "Мне нравится" })
+              _jsxs('span', { className: "mi-t", children: [
+                _jsx('span', { className: "mi-emoji", children: "💜"}), "Мне нравится"
+              ]})
               , _jsx(Icon, { name: "heart", size: 19,} )
             ]})
             , folders.map((f) => (
               _jsxs('button', { className: "mi", onClick: () => onAddToFolder(f.id, track), children: [
-                _jsx('span', { className: "mi-t", children: f.name})
+                _jsxs('span', { className: "mi-t", children: [
+                  _jsx('span', { className: "mi-emoji", children: f.emoji || '📁'})
+                  , f.name
+                ]})
                 , _jsx('span', { className: "mi-n", children: f.ids.includes(track[0]) ? '✓' : f.ids.length})
               ]}, f.id)
             ))

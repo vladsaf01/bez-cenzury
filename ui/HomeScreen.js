@@ -168,6 +168,7 @@ export default function HomeScreen({
           _jsx(Tile, {
 
             icon: "folder",
+            emoji: f.emoji,
             title: f.name,
             sub: tracks(f.ids.length),
             covers: (coverSets.folders || {})[f.id] || [],

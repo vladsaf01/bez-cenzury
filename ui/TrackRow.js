@@ -19,6 +19,7 @@ export default function TrackRow({
   onUp,
   onContext,
   onLike,
+  onLikeLongPress,
   onCache,
   onMenu,
 }) {
@@ -61,7 +62,13 @@ export default function TrackRow({
         ]})
       )
       , track[3] ? _jsx('span', { className: "row-dur", children: clock(track[3])}) : null
-      , !missing && _jsx(Heart, { on: liked, onClick: onLike,} )
+      , !missing && (
+        _jsx(Heart, {
+          on: liked,
+          onClick: onLike,
+          onLongPress: onLikeLongPress ? () => onLikeLongPress(track) : undefined,}
+        )
+      )
       , !missing && _jsx(CacheButton, { on: cached, busy: cacheBusy, enabled: idbOk, onClick: onCache,} )
       , !missing && _jsx(MoreButton, { onClick: onMenu,} )
     ]})

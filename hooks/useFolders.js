@@ -1,4 +1,5 @@
-// Свои папки: отдельные списки треков, лайки от них не зависят.
+// Папки: стандартные (🔥 Огонь, 🚗 В дорогу, 💪 Тренировка) и свои.
+// «Мне нравится» остаётся обычным лайком и живёт в likes.v1.
 import { useEffect, useState } from 'react';
 import { FOLDERS_KEY } from '../constants.js';
 import { readFolders } from '../storage.js';
@@ -14,25 +15,38 @@ export function useFolders(onNotice) {
     } catch (e) {}
   }, [folders]);
 
-  const newFolder = (trackId) => {
-    const name = (prompt('Название папки', 'Новая папка') || '').trim();
-    if (!name) return;
-    setFolders((prev) => [...prev, { id: newId(), name, ids: trackId ? [trackId] : [] }]);
-    onNotice(`Папка «${name}» создана`);
-  };
-
-  const renameFolder = (fid, name) => {
+  const newFolder = (name, emoji, trackId) => {
     const clean = (name || '').trim();
-    if (!clean) return;
-    setFolders((prev) => prev.map((f) => (f.id === fid ? { ...f, name: clean } : f)));
-    onNotice(`Папка переименована в «${clean}»`);
+    if (!clean) return false;
+    const pic = (emoji || '').trim() || '📁';
+    const id = newId();
+    setFolders((prev) => [
+      ...prev,
+      { id, name: clean, emoji: pic, builtin: false, ids: trackId ? [trackId] : [] },
+    ]);
+    onNotice(`Папка «${pic} ${clean}» создана`);
+    return true;
   };
 
-  // Удаляется только папка: треки остаются в базе, лайках и других папках.
+  const renameFolder = (fid, name, emoji) => {
+    const clean = (name || '').trim();
+    const target = folders.find((f) => f.id === fid);
+    if (!clean || !target || target.builtin) return false;
+    const pic = (emoji || '').trim() || target.emoji || '📁';
+    setFolders((prev) =>
+      prev.map((f) => (f.id === fid && !f.builtin ? { ...f, name: clean, emoji: pic } : f)),
+    );
+    onNotice(`Папка переименована в «${pic} ${clean}»`);
+    return true;
+  };
+
+  // Удаляется только папка: лайки, треки и другие папки не трогаем.
   const deleteFolder = (fid) => {
     const gone = folders.find((f) => f.id === fid);
+    if (!gone || gone.builtin) return false;
     setFolders((prev) => prev.filter((f) => f.id !== fid));
-    if (gone) onNotice(`Папка «${gone.name}» удалена`);
+    onNotice(`Папка «${gone.emoji || '📁'} ${gone.name}» удалена`);
+    return true;
   };
 
   const addToFolder = (fid, trackId) => {
@@ -49,5 +63,12 @@ export function useFolders(onNotice) {
     );
   };
 
-  return { folders, newFolder, renameFolder, deleteFolder, addToFolder, removeFromFolder };
+  return {
+    folders,
+    newFolder,
+    renameFolder,
+    deleteFolder,
+    addToFolder,
+    removeFromFolder,
+  };
 }

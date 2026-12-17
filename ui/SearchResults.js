@@ -21,6 +21,7 @@ export default function SearchResults({
   onUp,
   onContext,
   onLike,
+  onLikeLongPress,
   onCache,
   onMenu,
   onPickArtist,
@@ -57,6 +58,7 @@ export default function SearchResults({
             onUp: onUp,
             onContext: onContext,
             onLike: onLike,
+            onLikeLongPress: onLikeLongPress,
             onCache: onCache,
             onMenu: onMenu,
             empty: "",}

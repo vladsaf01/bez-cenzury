@@ -1,5 +1,5 @@
 // Чтение и запись того, что приложение держит в localStorage.
-import { EXTRA_KEY, FOLDERS_KEY } from './constants.js';
+import { DEFAULT_FOLDERS, EXTRA_KEY, FOLDERS_KEY, FOLDERS_V1_KEY } from './constants.js';
 
 export function readList(key) {
   try {
@@ -9,16 +9,35 @@ export function readList(key) {
   return [];
 }
 
+const cleanEmoji = (e) => (typeof e === 'string' && e.trim() ? e.trim().slice(0, 8) : '📁');
+
+// v2 хранит папки с эмодзи и стандартные папки; старый v1 мигрируем без потери треков.
 export function readFolders() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(FOLDERS_KEY));
-    if (!Array.isArray(saved)) return [];
-    return saved
-      .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string' && Array.isArray(f.ids))
-      .map((f) => ({ id: f.id, name: f.name, ids: f.ids.filter((x) => typeof x === 'string') }));
-  } catch (e) {
-    return [];
-  }
+  const parse = (key) => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(key));
+      return Array.isArray(raw) ? raw : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  let saved = parse(FOLDERS_KEY);
+  if (!saved) saved = parse(FOLDERS_V1_KEY);
+  const list = (saved || [])
+    .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string' && Array.isArray(f.ids))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      emoji: cleanEmoji(f.emoji),
+      builtin: !!f.builtin,
+      ids: f.ids.filter((x) => typeof x === 'string'),
+    }));
+  const seen = new Set(list.map((f) => f.id));
+  const defaults = DEFAULT_FOLDERS.filter((f) => !seen.has(f.id)).map((f) => ({
+    ...f,
+    ids: [],
+  }));
+  return [...defaults, ...list];
 }
 
 export function readTracks(key) {

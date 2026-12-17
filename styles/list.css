@@ -193,6 +193,7 @@
   height: 38px;
   font-size: 19px;
   border-radius: 50%;
+  touch-action: manipulation;
 }
 .heart.on {
   color: #fb7185;

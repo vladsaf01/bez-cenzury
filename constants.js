@@ -11,7 +11,14 @@ export const DISLIKE_KEY = 'bez-cenzury.dislikes.v1';
 export const HISTORY_KEY = 'bez-cenzury.history.v1';
 export const RAND_KEY = 'bez-cenzury.random.v1';
 export const EXTRA_KEY = 'bez-cenzury.extra.v1';
-export const FOLDERS_KEY = 'bez-cenzury.folders.v1';
+export const FOLDERS_KEY = 'bez-cenzury.folders.v2';
+export const FOLDERS_V1_KEY = 'bez-cenzury.folders.v1';
+export const DEFAULT_FOLDERS = [
+  { id: 'builtin-fire', name: 'Огонь', emoji: '🔥', builtin: true, ids: [] },
+  { id: 'builtin-road', name: 'В дорогу', emoji: '🚗', builtin: true, ids: [] },
+  { id: 'builtin-workout', name: 'Тренировка', emoji: '💪', builtin: true, ids: [] },
+];
+export const FOLDER_EMOJIS = ['🔥', '🚗', '💪', '💜', '🎧', '🌙', '⚡', '🍀', '🎵', '⭐', '🎉', '😎', '🌊', '🎸', '❤️', '📁'];
 export const UPDATE_KEY = 'bez-cenzury.updated.v1';
 export const NEWS_KEY = 'bez-cenzury.news.v1';
 

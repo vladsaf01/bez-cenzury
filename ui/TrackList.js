@@ -17,6 +17,7 @@ export default function TrackList({
   onUp,
   onContext,
   onLike,
+  onLikeLongPress,
   onCache,
   onMenu,
   empty,
@@ -44,6 +45,7 @@ export default function TrackList({
           onUp: onUp,
           onContext: () => onContext(t),
           onLike: () => onLike(t),
+          onLikeLongPress: onLikeLongPress,
           onCache: () => onCache(t),
           onMenu: () => onMenu(t),}, t[0]
         )

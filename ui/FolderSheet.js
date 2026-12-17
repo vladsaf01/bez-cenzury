@@ -1,12 +1,13 @@
-import {jsx as _jsx, jsxs as _jsxs} from "react/jsx-runtime";// Меню папки: переименовать или удалить. Треки при удалении не трогаем.
+import {jsx as _jsx, jsxs as _jsxs} from "react/jsx-runtime";// Меню папки: изменить название/эмодзи или удалить. Треки при удалении не трогаем.
 import Icon from './Icon.js';
 
-export default function FolderSheet({ name, count, onClose, onRename, onDelete }) {
+export default function FolderSheet({ name, emoji, count, onClose, onEdit, onDelete }) {
   return (
     _jsx('div', { className: "sheet-wrap", onClick: onClose, children: 
       _jsxs('div', { className: "sheet", onClick: (e) => e.stopPropagation(), children: [
         _jsxs('div', { className: "sheet-head", children: [
-          _jsxs('div', { className: "sheet-txt", children: [
+          _jsx('span', { className: "folder-sheet-emoji", 'aria-hidden': "true", children: emoji || '📁'})
+          , _jsxs('div', { className: "sheet-txt", children: [
             _jsx('div', { className: "sheet-title", children: name})
             , _jsxs('div', { className: "sheet-art", children: [count, " в папке"  ]})
           ]})
@@ -16,8 +17,8 @@ export default function FolderSheet({ name, count, onClose, onRename, onDelete }
         ]})
 
         , _jsxs('div', { className: "menu", children: [
-          _jsxs('button', { className: "mi", onClick: onRename, children: [
-            _jsx('span', { className: "mi-t", children: "Переименовать"})
+          _jsxs('button', { className: "mi", onClick: onEdit, children: [
+            _jsx('span', { className: "mi-t", children: "Изменить название и эмодзи"   })
             , _jsx(Icon, { name: "edit", size: 19,} )
           ]})
           , _jsxs('button', { className: "mi danger" , onClick: onDelete, children: [
