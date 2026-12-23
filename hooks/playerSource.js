@@ -1,7 +1,7 @@
 // Один трек: проверка файла, скачивание с зеркалом и обложка из тегов.
 import { cacheApi } from '../store.js';
 import { audioUrl, extractCover } from '../meta.js';
-import { hasCover, rememberCover } from '../cover.js';
+import { coverSource, hasCover, rememberCover } from '../cover.js';
 
 // Файл проверяем на отдельном плеере, пока он никуда не вставлен: ошибка
 // такого элемента не всплывает до window и не считается сбоем приложения.
@@ -88,7 +88,8 @@ export async function download(id, repo) {
 }
 
 export async function grabCover(id, blob) {
-  if (hasCover(id)) return;
+  // Внешняя обложка не должна мешать достать встроенную из файла.
+  if (hasCover(id) && coverSource(id) !== 'external') return;
   try {
     const head = await blob.slice(0, 262144).arrayBuffer();
     const pic = extractCover(new Uint8Array(head));

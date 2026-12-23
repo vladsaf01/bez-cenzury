@@ -1,15 +1,33 @@
 import {jsx as _jsx} from "react/jsx-runtime";import { useEffect, useRef, useState } from 'react';
 import { cacheApi } from './store.js';
 import { isLocal } from './format.js';
+import { findExternalCover, readExternalCover } from './externalCovers.js';
 
-// Обложки: сначала встроенная в MP3 картинка, иначе — плитка с инициалами.
-const urls = new Map(); // id -> blob-URL уже проверенной картинки
+// Обложки: сначала встроенная в MP3 картинка, иначе — внешняя (iTunes/Deezer)
+// или плитка с нотами.
+const urls = new Map(); // id -> URL уже проверенной картинки (blob или внешний)
+const sources = new Map(); // id -> откуда картинка: embedded / external
 const broken = new Set(); // картинки, которые WebKit не смог декодировать
 const checking = new Map(); // id -> Promise, чтобы не проверять одну картинку дважды
 
 export const hasCover = (id) => urls.has(id);
-// Готовый blob-URL обложки, если она уже загружена и проверена.
+export const coverSource = (id) => sources.get(id) || null;
+// Готовый URL обложки, если она уже загружена и проверена.
 export const coverUrl = (id) => urls.get(id) || null;
+
+// Внешняя обложка не перекрывает встроенную/локальную.
+export function rememberExternalCover(id, url) {
+  try {
+    if (!id || !url) return;
+    const cur = urls.get(id);
+    const src = sources.get(id);
+    if (cur && src && src !== 'external') return;
+    if (cur === url) return;
+    urls.set(id, url);
+    sources.set(id, 'external');
+    window.dispatchEvent(new CustomEvent('cover', { detail: id }));
+  } catch (e) {}
+}
 
 // Картинку проверяем на отдельном <img>, пока она никуда не вставлена: ошибка
 // такого элемента не всплывает до window и не считается сбоем приложения.
@@ -43,10 +61,12 @@ function decodes(blob) {
   });
 }
 
-// Возвращает готовый blob-URL или null, если картинка битая (тогда — плитка с инициалами).
-export async function rememberCover(id, blob, force) {
+// Возвращает готовый blob-URL или null, если картинка битая (тогда — плитка с нотами).
+export async function rememberCover(id, blob, force, source = 'embedded') {
   const known = urls.get(id);
-  if (known) return known;
+  // Встроенную обложку никогда не подменяем внешней; внешнюю — заменяем встроенной.
+  const replaceExternal = sources.get(id) === 'external' && source !== 'external';
+  if (known && !replaceExternal) return known;
   if (!force && broken.has(id)) return null;
   const running = checking.get(id);
   if (running) return running;
@@ -63,7 +83,7 @@ export async function rememberCover(id, blob, force) {
       return null;
     }
     const again = urls.get(id);
-    if (again) return again;
+    if (again && !(source !== 'external' && sources.get(id) === 'external')) return again;
     broken.delete(id);
     let url = null;
     try {
@@ -72,6 +92,7 @@ export async function rememberCover(id, blob, force) {
       return null;
     }
     urls.set(id, url);
+    sources.set(id, source);
     try {
       window.dispatchEvent(new CustomEvent('cover', { detail: id }));
     } catch (e) {}
@@ -108,28 +129,52 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
       poke(known);
     } else {
       setUrl(null);
-      // У треков из сети обложка лежит рядом с файлом: media/<id>.jpg.
+      // Сначала встроенная/локальная картинка, и только если её нет — внешняя.
       const load = async () => {
-        const cached = await cacheApi.getCover(id);
-        if (cached || !isLocal(track)) return cached;
         try {
-          const res = await fetch(`./media/${id}.jpg`);
-          return res.ok ? await res.blob() : null;
+          const cached = await cacheApi.getCover(id);
+          if (cached) return { blob: cached };
+          if (isLocal(track)) {
+            try {
+              const res = await fetch(`./media/${id}.jpg`);
+              if (res.ok) return { blob: await res.blob() };
+            } catch (e) {}
+          }
+          const known = readExternalCover(id);
+          if (known) {
+            if (known.status === 'found' && known.url) {
+              rememberExternalCover(id, known.url);
+              return { url: urls.get(id) || known.url };
+            }
+            return {};
+          }
+          const found = await findExternalCover(track);
+          if (found && found.status === 'found' && found.url) {
+            rememberExternalCover(id, found.url);
+            return { url: urls.get(id) || found.url };
+          }
+          return {};
         } catch (e) {
-          return null;
+          return {};
         }
       };
       load()
-        .then(async (blob) => {
-          if (!alive || !blob) return;
-          const good = await rememberCover(id, blob);
-          if (!alive) return;
-          if (good) {
+        .then(async (res) => {
+          if (!alive || !res) return;
+          if (res.blob) {
+            const good = await rememberCover(id, res.blob);
+            if (!alive) return;
+            if (good) {
+              setUrl(good);
+              poke(good);
+            } else {
+              // Битая картинка в кэше: забываем её, иначе она будет падать каждый раз.
+              cacheApi.delCover(id);
+            }
+          } else if (res.url) {
+            const good = urls.get(id) || res.url;
             setUrl(good);
             poke(good);
-          } else {
-            // Битая картинка в кэше: забываем её, иначе она будет падать каждый раз.
-            cacheApi.delCover(id);
           }
         })
         .catch(() => {});
@@ -149,7 +194,24 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
   }, [id]);
 
   const style = { width: size, height: size, borderRadius: round ? '50%' : Math.round(size * 0.18) };
-  if (url) return _jsx('img', { className: "cover", src: url, alt: "", style: style,} );
+  if (url)
+    return (
+      _jsx('img', {
+        className: "cover",
+        src: url,
+        alt: "",
+        style: style,
+        onError: () => {
+          try {
+            if (coverSource(id) === 'external') {
+              urls.delete(id);
+              sources.delete(id);
+              window.dispatchEvent(new CustomEvent('cover', { detail: id }));
+            }
+          } catch (e) {}
+        },}
+      )
+    );
   const label = track[1] || track[2];
   const note = Math.max(12, Math.round(size * 0.42));
   return (

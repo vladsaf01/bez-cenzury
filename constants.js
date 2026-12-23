@@ -1,6 +1,6 @@
 // Константы приложения: база треков, ключи localStorage и лимиты.
-import lib from "./index.data.js";
-import extraLib from "./extra.data.js";
+import lib from './index.data.js';
+import extraLib from './extra.data.js';
 
 export const BASE = [...lib.t, ...extraLib].sort((a, b) =>
   (a[1] || '').toLowerCase().localeCompare((b[1] || '').toLowerCase(), 'ru'),
