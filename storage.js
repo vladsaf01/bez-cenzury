@@ -1,5 +1,7 @@
 // Чтение и запись того, что приложение держит в localStorage.
-import { DEFAULT_FOLDERS, EXTRA_KEY, FOLDERS_KEY, FOLDERS_V1_KEY } from './constants.js';
+import { BASE, DEFAULT_FOLDERS, EXTRA_KEY, FOLDERS_KEY, FOLDERS_V1_KEY } from './constants.js';
+
+const BASE_IDS = new Set(BASE.map((t) => t[0]));
 
 export function readList(key) {
   try {
@@ -44,7 +46,15 @@ export function readTracks(key) {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (!Array.isArray(saved)) return [];
-    return saved.filter((t) => Array.isArray(t) && t.length === 5 && typeof t[0] === 'string');
+    const valid = saved.filter(
+      (t) => Array.isArray(t) && t.length === 5 && typeof t[0] === 'string',
+    );
+    // Старое сохранение могло держать сомнительный дубль из базы, например
+    // «Трек 46965245». База теперь знает правильные имя и исполнителя —
+    // убираем такой дубль и сразу переписываем сохранение.
+    const clean = key === EXTRA_KEY ? valid.filter((t) => !BASE_IDS.has(t[0])) : valid;
+    if (clean.length !== valid.length) saveTracks(clean);
+    return clean;
   } catch (e) {
     return [];
   }

@@ -302,6 +302,15 @@ export default function App() {
     } catch (e) {}
   }, [news]);
 
+  // Все треки, когда-либо сохранённые синхронизацией, должны оставаться в «Что нового».
+  useEffect(() => {
+    if (!extra.length) return;
+    setNews((prev) => {
+      const next = [...new Set([...prev, ...extra.map((t) => t[0])])].slice(0, 200);
+      return next.length === prev.length ? prev : next;
+    });
+  }, [extra]);
+
   // Скачался трек — убираем его заказ из очереди, чтобы не висел зря.
   useEffect(() => {
     if (!orders.length || !local.length) return;
