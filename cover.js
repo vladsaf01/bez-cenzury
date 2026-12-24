@@ -1,14 +1,45 @@
 import {jsx as _jsx} from "react/jsx-runtime";import { useEffect, useRef, useState } from 'react';
 import { cacheApi } from './store.js';
 import { isLocal } from './format.js';
-import { findExternalCover, readExternalCover } from './externalCovers.js';
+import { findExternalCover, forgetExternalCover, readExternalCover } from './externalCovers.js';
 
-// Обложки: сначала встроенная в MP3 картинка, иначе — внешняя (iTunes/Deezer)
+// Обложки: сначала встроенная в MP3 картинка, иначе — внешняя (iTunes)
 // или плитка с нотами.
 const urls = new Map(); // id -> URL уже проверенной картинки (blob или внешний)
 const sources = new Map(); // id -> откуда картинка: embedded / external
 const broken = new Set(); // картинки, которые WebKit не смог декодировать
 const checking = new Map(); // id -> Promise, чтобы не проверять одну картинку дважды
+const badUrls = new Set(); // внешние URL, которые не загрузились
+
+// Проверяем внешний URL на отдельном <img>: ошибка такой картинки не попадает
+// в приложение, а битый URL не будет вставлен в видимый DOM.
+const probeUrl = (url) => {
+  if (!url || badUrls.has(url)) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const img = new Image();
+    const timer = setTimeout(() => finish(false), 8000);
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      if (ok && img.naturalWidth > 0) {
+        resolve(true);
+      } else {
+        badUrls.add(url);
+        resolve(false);
+      }
+    };
+    img.onload = () => finish(true);
+    img.onerror = () => finish(false);
+    try {
+      img.referrerPolicy = 'no-referrer';
+    } catch (e) {}
+    img.src = url;
+  });
+};
 
 export const hasCover = (id) => urls.has(id);
 export const coverSource = (id) => sources.get(id) || null;
@@ -130,6 +161,14 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
     } else {
       setUrl(null);
       // Сначала встроенная/локальная картинка, и только если её нет — внешняя.
+      const verifyExternal = async (externalUrl) => {
+        const ok = await probeUrl(externalUrl);
+        if (!ok) {
+          forgetExternalCover(id, externalUrl);
+          return null;
+        }
+        return externalUrl;
+      };
       const load = async () => {
         try {
           const cached = await cacheApi.getCover(id);
@@ -143,15 +182,26 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
           const known = readExternalCover(id);
           if (known) {
             if (known.status === 'found' && known.url) {
-              rememberExternalCover(id, known.url);
-              return { url: urls.get(id) || known.url };
+              const verified = await verifyExternal(known.url);
+              if (verified && alive) {
+                rememberExternalCover(id, verified);
+                return { url: urls.get(id) || verified };
+              }
+              if (!verified && alive) {
+                // Битый внешний URL забыт — пробуем найти обложку заново.
+              }
+            } else {
+              return {};
             }
-            return {};
           }
+          if (!alive) return {};
           const found = await findExternalCover(track);
           if (found && found.status === 'found' && found.url) {
-            rememberExternalCover(id, found.url);
-            return { url: urls.get(id) || found.url };
+            const verified = await verifyExternal(found.url);
+            if (verified) {
+              rememberExternalCover(id, verified);
+              return { url: urls.get(id) || verified };
+            }
           }
           return {};
         } catch (e) {
@@ -204,6 +254,11 @@ export default function Cover({ track, size = 44, round = false, onReady }) {
         onError: () => {
           try {
             if (coverSource(id) === 'external') {
+              const failed = urls.get(id) || url;
+              if (failed) {
+                badUrls.add(failed);
+                forgetExternalCover(id, failed);
+              }
               urls.delete(id);
               sources.delete(id);
               window.dispatchEvent(new CustomEvent('cover', { detail: id }));

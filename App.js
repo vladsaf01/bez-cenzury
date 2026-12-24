@@ -4,7 +4,7 @@ import { ARTIST_SORT_KEY, EXTRA_KEY, NEWS_KEY, ORDERS_KEY, ORDER_TOPIC } from '.
 import { SEED_IDS, YANDEX_IDS, YANDEX_ALL } from './data.js';
 import { letter, parts, plural, tracks } from './format.js';
 import { readList, readTracks } from './storage.js';
-import { emptyHint, pinOrder, screenTitle, similarArtists } from './library.js';
+import { collectArtists, dedupeTracks, emptyHint, pinOrder, screenTitle, similarArtists } from './library.js';
 import { useBaseSync } from './hooks/useBaseSync.js';
 import { useEdgeSwipe } from './hooks/useEdgeSwipe.js';
 import { useFolders } from './hooks/useFolders.js';
@@ -155,9 +155,12 @@ export default function App() {
   // Скачанное из сети тоже должно находиться по id: лайки и папки хранят только номер.
   const lib = useMemo(() => {
     if (!local.length) return library;
+    const localIds = new Set(local.map((t) => t[0]));
     const map = new Map(library.byId);
     for (const t of local) map.set(t[0], t);
-    return { ...library, byId: map };
+    const unique = dedupeTracks([...library.unique.filter((t) => !localIds.has(t[0])), ...local]);
+    const allArtists = collectArtists(unique);
+    return { ...library, unique, byId: map, allArtists };
   }, [library, local]);
   const { likes, liked, dislikes, disliked, toggleLike, toggleDislike } = useLikes(YANDEX_IDS);
   const { folders, newFolder, renameFolder, deleteFolder, addToFolder, removeFromFolder } =
@@ -302,14 +305,19 @@ export default function App() {
     } catch (e) {}
   }, [news]);
 
-  // Все треки, когда-либо сохранённые синхронизацией, должны оставаться в «Что нового».
+  // «Что нового» — это все треки, когда-либо догруженные синхронизацией.
+  // Если список новостей в localStorage обнулился или обрезался, возвращаем
+  // в него id из extra: так счётчик не тает без причины. Заодно убираем id,
+  // для которых нет метаданных (иначе счётчик больше числа видимых треков).
   useEffect(() => {
     if (!extra.length) return;
     setNews((prev) => {
-      const next = [...new Set([...prev, ...extra.map((t) => t[0])])].slice(0, 200);
+      const next = [...new Set([...prev, ...extra.map((t) => t[0])])]
+        .filter((id) => lib.byId.has(String(id)))
+        .slice(0, 200);
       return next.length === prev.length ? prev : next;
     });
-  }, [extra]);
+  }, [extra, lib.byId]);
 
   // Скачался трек — убираем его заказ из очереди, чтобы не висел зря.
   useEffect(() => {

@@ -10,6 +10,18 @@ export const parts = (s) =>
 
 export const isLocal = (t) => !!t && t[4] === -2;
 
+// Настоящие подписи трека: не пустые, не заглушка «Трек <id>» и не мусор
+// из битых тегов (там ни одной буквы, только странные символы).
+const hasLetter = (s) => /[A-Za-zА-Яа-яЁё]/.test(s);
+export const isNamed = (id, artist, title) => {
+  const a = String(artist || '').trim();
+  const t = String(title || '').trim();
+  if (!id || !a || !t) return false;
+  if (t === `Трек ${id}`) return false;
+  return hasLetter(a) && hasLetter(t);
+};
+export const isNamedTrack = (t) => Array.isArray(t) && isNamed(t[0], t[1], t[2]);
+
 export const inArtist = (t, name) => t[1] === name || parts(t[1]).includes(name);
 
 export const clock = (s) => {

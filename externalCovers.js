@@ -1,13 +1,13 @@
-// Внешние обложки для треков без встроенной картинки: iTunes Search API,
-// запасной — Deezer. Только точные совпадения названия и исполнителя.
+// Внешние обложки для треков без встроенной картинки: только iTunes Search API.
+// CDN изображений Deezer (cdn-images.dzcdn.net) недоступен из приложения,
+// поэтому его ссылки не используем. Только точные совпадения названия и исполнителя.
 import { fetchJson } from './network.js';
 
-const CACHE_KEY = 'bez-cenzury.covers.v1';
+const CACHE_KEY = 'bez-cenzury.covers.v2';
 const MAX_CACHE = 4000;
 const CONCURRENCY = 2;
 const GAP_MS = 200;
 const ITUNES_TIMEOUT = 3500;
-const DEEZER_TIMEOUT = 4000;
 
 let cache = null;
 
@@ -22,13 +22,31 @@ const loadCache = () => {
   return cache;
 };
 
+// Ссылки на недоступный CDN Deezer не считаются валидными.
+const validCoverUrl = (u) =>
+  typeof u === 'string' &&
+  /^https:\/\//i.test(u) &&
+  !/(^|\/\/|\.)dzcdn\.net(\/|$)/i.test(u);
+
 export function readExternalCover(id) {
   try {
     const rec = loadCache()[id];
-    if (rec && rec.status === 'found' && typeof rec.url === 'string' && rec.url) return rec;
+    if (rec && rec.status === 'found' && validCoverUrl(rec.url)) return rec;
     if (rec && rec.status === 'none') return rec;
   } catch (e) {}
   return null;
+}
+
+// Забыть сохранённую внешнюю обложку (если она не загрузилась).
+export function forgetExternalCover(id, url) {
+  try {
+    const c = loadCache();
+    const rec = c[id];
+    if (!rec) return;
+    if (url && rec.status === 'found' && rec.url !== url) return;
+    delete c[id];
+    localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+  } catch (e) {}
 }
 
 const writeCache = (id, rec) => {
@@ -98,7 +116,7 @@ const searchItunes = async (track) => {
     `term=${encodeURIComponent(term)}&entity=song&country=ru&limit=25`;
   const data = await fetchJson(url, ITUNES_TIMEOUT);
   if (!data || !Array.isArray(data.results)) {
-    // ВебВью не дал загрузить iTunes: ненадолго переключаемся на Deezer.
+    // ВебВью не дал загрузить iTunes: ненадолго приостанавливаем поиск.
     itunesDownUntil = Date.now() + 60 * 1000;
     return { responded: false, url: null };
   }
@@ -113,46 +131,14 @@ const searchItunes = async (track) => {
   return { responded: true, url: null };
 };
 
-const searchDeezer = async (track) => {
-  const title = (track && track[2]) || '';
-  const artist = (track && track[1]) || '';
-  const q = `${title} ${artist}`.trim();
-  if (!q) return { responded: true, url: null };
-  const url =
-    'https://api.deezer.com/search?' +
-    `q=${encodeURIComponent(q)}&limit=25`;
-  const data = await fetchJson(url, DEEZER_TIMEOUT);
-  if (!data || !Array.isArray(data.data)) return { responded: false, url: null };
-  for (const r of data.data) {
-    if (!r) continue;
-    const names = [];
-    if (r.artist && r.artist.name) names.push(r.artist.name);
-    if (Array.isArray(r.contributors)) {
-      for (const c of r.contributors) if (c && c.name) names.push(c.name);
-    }
-    const candArtist = names.join(', ');
-    if (!exactMatch(track, r.title, candArtist)) continue;
-    const album = r.album || {};
-    let art = album.cover_big || album.cover_xl || album.cover_medium || '';
-    if (art) art = art.replace(/\/\d+x\d+-/, '/600x600-');
-    if (art) return { responded: true, url: art };
-  }
-  return { responded: true, url: null };
-};
-
 const searchTrack = async (track) => {
   let responded = false;
   try {
     const it = await searchItunes(track);
-    if (it && it.url) return { status: 'found', url: it.url };
+    if (it && it.url && validCoverUrl(it.url)) return { status: 'found', url: it.url };
     if (it && it.responded) responded = true;
   } catch (e) {}
-  try {
-    const dz = await searchDeezer(track);
-    if (dz && dz.url) return { status: 'found', url: dz.url };
-    if (dz && dz.responded) responded = true;
-  } catch (e) {}
-  // Если оба провайдера не ответили (нет сети) — не кэшируем «не найдено»,
+  // Если iTunes не ответил (нет сети) — не кэшируем «не найдено»,
   // чтобы при следующем показе попробовать снова.
   return responded ? { status: 'none' } : null;
 };
