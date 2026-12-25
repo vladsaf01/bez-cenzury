@@ -58,11 +58,10 @@ export function useBaseSync(extra, setExtra, onNotice, onAdded) {
           const r = readme.get(id) || {};
           const hint = info.get(id) || {};
           let meta = { title: '', artist: '', duration: 0 };
-          if (!r.title && (!hint.title || !hint.artist)) {
-            try {
-              meta = await readTrackMeta(id, repo);
-            } catch (e) {}
-          }
+          // Длительность из файла нужна всегда: README сообщества её не содержит.
+          try {
+            meta = await readTrackMeta(id, repo);
+          } catch (e) {}
           const artist = r.artist || hint.artist || meta.artist || '';
           const title = r.title || hint.title || meta.title || '';
           if (!isNamed(id, artist, title)) continue;

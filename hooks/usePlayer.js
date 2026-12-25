@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KEEP } from '../constants.js';
 import { isLocal, letter, plural } from '../format.js';
 import { cacheApi } from '../store.js';
+import { loadOverrides, mp4DurationFrom, overrideUrl } from '../meta.js';
 import { coverUrl, tileFor } from '../cover.js';
 import { cacheTrack, download, grabCover, playable, typedBlob } from './playerSource.js';
 
@@ -139,6 +140,7 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   const [repeat, setRepeat] = useState('off');
 
   const audio = useRef(null);
+  const activeSrcRef = useRef(null);
   const urls = useRef(new Map());
   const playSeq = useRef(0);
   const onEnded = useRef(null);
@@ -158,6 +160,10 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   const actionsRef = useRef({});
   // Трек, который сейчас реально стартовал: пишем в историю один раз на запуск.
   const pendingPlayRef = useRef(null);
+  // Длительность из метаданных трека: страховка от двойного a.duration у fragmented M4A.
+  const durMetaRef = useRef(0);
+  // Один переход на next на трек, в том числе когда WebKit не шлёт ended у fragmented M4A.
+  const endedOnceRef = useRef(false);
   const onPlayStartRef = useRef(null);
   onPlayStartRef.current = onPlayStart;
 
@@ -200,7 +206,11 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   useEffect(() => {
     const a = new Audio();
     a.preload = 'none';
+    // События старого src (timeupdate/play/pause/error) не должны менять состояние
+    // нового трека, пока идёт загрузка его источника (activeSrcRef очищается в startTrack).
+    const isCurrent = () => !!activeSrcRef.current && a.src === activeSrcRef.current;
     const onPlay = () => {
+      if (!isCurrent()) return;
       setPlaying(true);
       // Файл пошёл — прошлая ошибка больше не актуальна.
       setError('');
@@ -212,28 +222,68 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
       }
     };
     const onPlaying = () => {
+      if (!isCurrent()) return;
       // Синхронно в событии playing: только так iOS принимает prev/next вместо ±10 сек.
       registerMediaActions();
     };
-    const onPause = () => setPlaying(false);
-    const onTime = () => setPos(a.currentTime || 0);
+    const onPause = () => {
+      if (!isCurrent()) return;
+      setPlaying(false);
+    };
+    const syncDur = () => {
+      if (!isCurrent()) return;
+      const d = a.duration;
+      if (!isFinite(d) || d <= 0) return;
+      const meta = durMetaRef.current;
+      // WebKit для fragmented M4A складывает mvhd и длительность фрагментов (≈2×):
+      // держим реальную длительность из метаданных, иначе плеер покажет 6:01 вместо 3:00.
+      if (meta > 0 && d > meta * 1.5) {
+        setDur((prev) => (prev === meta ? prev : meta));
+        return;
+      }
+      setDur(d);
+    };
+    const fireEnded = () => {
+      if (endedOnceRef.current) return;
+      endedOnceRef.current = true;
+      const fn = onEnded.current;
+      if (fn) fn();
+    };
+    const onTime = () => {
+      if (!isCurrent()) return;
+      const t = a.currentTime || 0;
+      setPos(t);
+      syncDur();
+      const meta = durMetaRef.current;
+      // Fragmented M4A: WebKit показывает duration ≈ 2× и не присылает ended,
+      // когда реальные сэмплы кончились. Завершаем трек у реального конца.
+      if (meta > 0 && a.duration > meta * 1.5 && t >= meta - 0.15) {
+        fireEnded();
+      }
+    };
     const onMeta = () => {
-      if (isFinite(a.duration) && a.duration > 0) setDur(a.duration);
+      if (!isCurrent()) return;
+      syncDur();
     };
     const onErr = () => {
+      if (!isCurrent()) return;
       pendingPlayRef.current = null;
       setLoading(false);
       setPlaying(false);
     };
     const ended = () => {
-      const fn = onEnded.current;
-      if (fn) fn();
+      if (!isCurrent()) return;
+      fireEnded();
     };
     a.addEventListener('play', onPlay);
     a.addEventListener('playing', onPlaying);
     a.addEventListener('pause', onPause);
     a.addEventListener('timeupdate', onTime);
     a.addEventListener('loadedmetadata', onMeta);
+    a.addEventListener('durationchange', onMeta);
+    a.addEventListener('progress', onMeta);
+    a.addEventListener('canplay', onMeta);
+    a.addEventListener('playing', onMeta);
     a.addEventListener('error', onErr);
     a.addEventListener('ended', ended);
     audio.current = a;
@@ -243,8 +293,13 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
       a.removeEventListener('pause', onPause);
       a.removeEventListener('timeupdate', onTime);
       a.removeEventListener('loadedmetadata', onMeta);
+      a.removeEventListener('durationchange', onMeta);
+      a.removeEventListener('progress', onMeta);
+      a.removeEventListener('canplay', onMeta);
+      a.removeEventListener('playing', onMeta);
       a.removeEventListener('error', onErr);
       a.removeEventListener('ended', ended);
+      activeSrcRef.current = null;
       try {
         a.pause();
         a.removeAttribute('src');
@@ -296,7 +351,16 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
       setIdbOk(ok);
       if (!ok) return;
       cacheApi.persist();
+      await loadOverrides();
       const list = await cacheApi.list();
+      // Если подменённый файл обновился, старый кэш для него больше не подходит.
+      for (const id of [...list]) {
+        const ov = overrideUrl(id);
+        if (ov && cacheApi.version(id) !== ov) {
+          await cacheApi.del(id);
+          list.delete(id);
+        }
+      }
       if (alive) setCached(list);
     })();
     return () => {
@@ -307,8 +371,10 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
   // Откуда взять звук: из кэша на телефоне или из сети. Ссылки на файлы держим
   // в небольшом запасе, чтобы переключение между треками было мгновенным.
   const sourceFor = async (t) => {
+    await loadOverrides();
+    let outDur = t[3] || 0;
     const hit = urls.current.get(t[0]);
-    if (hit) return { url: hit.url, disk: hit.disk };
+    if (hit) return { url: hit.url, disk: hit.disk, dur: hit.dur || outDur };
 
     let blob = null;
     let disk = false;
@@ -319,7 +385,9 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
       blob = await res.blob();
       disk = true;
     } else if (idbOk) {
-      const stored = await cacheApi.get(t[0]);
+      const ov = overrideUrl(t[0]);
+      const fresh = !ov || cacheApi.version(t[0]) === ov;
+      const stored = fresh ? await cacheApi.get(t[0]) : null;
       if (stored) {
         if (await playable(stored)) {
           blob = stored;
@@ -333,6 +401,14 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
             return n;
           });
         }
+      } else if (!fresh) {
+        // Старая версия подменённого трека: убираем её и берём актуальный файл.
+        await cacheApi.del(t[0]);
+        setCached((prev) => {
+          const n = new Set(prev);
+          n.delete(t[0]);
+          return n;
+        });
       }
     }
     if (!blob) {
@@ -340,9 +416,21 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
       if (!blob || !(await playable(blob))) throw new Error('нет файла');
     }
     grabCover(t[0], blob);
+    if (blob) {
+      try {
+        // Точная длительность из mvhd: у fragmented M4A WebKit складывает
+        // mvhd и длительность фрагментов и показывает почти вдвое больше.
+        let parsed = mp4DurationFrom(new Uint8Array(await blob.slice(0, 262144).arrayBuffer()), true);
+        if (!parsed && blob.size > 262144) {
+          const tail = await blob.slice(Math.max(0, blob.size - 262144)).arrayBuffer();
+          parsed = mp4DurationFrom(new Uint8Array(tail), true);
+        }
+        if (parsed > 0) outDur = parsed;
+      } catch (e) {}
+    }
 
     const url = URL.createObjectURL(await typedBlob(blob));
-    urls.current.set(t[0], { url, disk });
+    urls.current.set(t[0], { url, disk, dur: outDur });
     const keys = [...urls.current.keys()];
     while (keys.length > KEEP) {
       const old = keys.shift();
@@ -351,12 +439,14 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
       urls.current.delete(old);
     }
     if (!disk && idbOk) {
+      const ov = overrideUrl(t[0]);
+      if (ov) cacheApi.setVersion(t[0], ov);
       cacheApi
         .put(t[0], blob)
         .then(() => setCached((prev) => new Set(prev).add(t[0])))
         .catch(() => {});
     }
-    return { url, disk };
+    return { url, disk, dur: outDur };
   };
 
   const startTrack = async (t) => {
@@ -367,15 +457,25 @@ export function usePlayer({ tracks, byId, visibleRef, onNotice, disliked, onPlay
     setError('');
     setNow(t);
     setPos(0);
+    activeSrcRef.current = null;
+    try {
+      a.pause();
+    } catch (e) {}
+    durMetaRef.current = t[3] || 0;
+    endedOnceRef.current = false;
     setDur(t[3] || 0);
     setPlaying(false);
     setLoading(true);
     try {
-      const { url, disk } = await sourceFor(t);
+      const { url, disk, dur } = await sourceFor(t);
       if (seq !== playSeq.current) return;
+      const realDur = dur || t[3] || 0;
+      durMetaRef.current = realDur;
+      if (realDur > 0) setDur(realDur);
       setFromCache(disk);
       pendingPlayRef.current = t[0];
       a.src = url;
+      activeSrcRef.current = a.src;
       await a.play();
     } catch (e) {
       if (seq !== playSeq.current) return;

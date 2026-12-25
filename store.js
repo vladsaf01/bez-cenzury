@@ -3,6 +3,7 @@ const DB_NAME = 'bez-cenzury.v1';
 const DB_VERSION = 2;
 const INDEX_KEY = 'bez-cenzury.cache.v1';
 const MAX_TRACKS = 300;
+const VER_KEY = 'bez-cenzury.cachever.v1';
 
 let dbPromise = null;
 
@@ -66,6 +67,29 @@ function writeIndex(list) {
   } catch (e) {}
 }
 
+function readVersions() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VER_KEY));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeVersions(map) {
+  try {
+    localStorage.setItem(VER_KEY, JSON.stringify(map));
+  } catch (e) {}
+}
+
+function forgetVersion(id) {
+  const map = readVersions();
+  if (id in map) {
+    delete map[id];
+    writeVersions(map);
+  }
+}
+
 async function evict(list) {
   let ix = list;
   let out = 0;
@@ -75,6 +99,7 @@ async function evict(list) {
       await withStore('audio', 'readwrite', (s) => s.delete(oldest.id));
       await withStore('covers', 'readwrite', (s) => s.delete(oldest.id));
     } catch (e) {}
+    forgetVersion(oldest.id);
     out += 1;
   }
   writeIndex(ix);
@@ -122,6 +147,7 @@ export const cacheApi = {
           await withStore('audio', 'readwrite', (s) => s.delete(x.id));
           await withStore('covers', 'readwrite', (s) => s.delete(x.id));
         } catch (err) {}
+        forgetVersion(x.id);
       }
       writeIndex(ix.slice(half.length));
       await store();
@@ -137,6 +163,21 @@ export const cacheApi = {
       await withStore('covers', 'readwrite', (s) => s.delete(id));
     } catch (e) {}
     writeIndex(readIndex().filter((x) => x.id !== id));
+    forgetVersion(id);
+  },
+
+  // Версия файла в кэше: для подменённых треков (overrides.json) она должна
+  // совпадать с текущей ссылкой, иначе старый файл в кэше считается устаревшим.
+  version: (id) => String(readVersions()[id] || ''),
+
+  setVersion: (id, v) => {
+    if (!v) {
+      forgetVersion(id);
+      return;
+    }
+    const map = readVersions();
+    map[id] = String(v);
+    writeVersions(map);
   },
 
   getCover: async (id) => {
@@ -197,6 +238,7 @@ export const cacheApi = {
       }
     } catch (e) {}
     writeIndex([]);
+    writeVersions({});
   },
 
   // Просим систему не вычищать наш кэш при нехватке места.

@@ -5,13 +5,23 @@ const repoName = (n) => `FkCensorData_${String(n).padStart(2, '0')}`;
 
 // Замены: id трека -> ссылка на чистую версию файла (overrides.json).
 let OVERRIDES = {};
-export async function loadOverrides() {
-  try {
-    const res = await fetch('./overrides.json', { cache: 'no-store' });
-    if (!res.ok) return;
-    const map = await res.json();
-    if (map && typeof map === 'object') OVERRIDES = map;
-  } catch (e) {}
+let overridesPromise = null;
+export function loadOverrides() {
+  if (!overridesPromise) {
+    overridesPromise = (async () => {
+      try {
+        const res = await fetch('./overrides.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const map = await res.json();
+        if (map && typeof map === 'object') OVERRIDES = map;
+      } catch (e) {}
+    })();
+  }
+  return overridesPromise;
+}
+
+export function overrideUrl(id) {
+  return OVERRIDES[id] || '';
 }
 
 export function audioUrl(id, repo, mirror) {
@@ -54,20 +64,94 @@ function decodeText(bytes, encoding) {
 const MPEG1_L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 const MPEG2_L3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 
+const be32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+const be64 = (b, o) => be32(b, o) * 4294967296 + be32(b, o + 4);
+const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
+
+// Аккуратный разбор заголовка MP3-кадра: одиночный байт 0xFF в M4A/мусоре
+// не должен превращаться в «длительность».
+function mpegHeader(bytes, i) {
+  if (i < 0 || i + 4 > bytes.length) return null;
+  if (bytes[i] !== 0xff || (bytes[i + 1] & 0xe0) !== 0xe0) return null;
+  const version = (bytes[i + 1] >> 3) & 0x03;
+  const layer = (bytes[i + 1] >> 1) & 0x03;
+  const index = (bytes[i + 2] >> 4) & 0x0f;
+  const srIdx = (bytes[i + 2] >> 2) & 0x03;
+  const pad = (bytes[i + 2] >> 1) & 0x01;
+  if (version === 1 || layer !== 1 || index === 0 || index === 15 || srIdx === 3) return null;
+  const table = version === 3 ? MPEG1_L3 : MPEG2_L3;
+  const kbps = table[index];
+  const sampleRate = version === 3 ? [44100, 48000, 32000][srIdx] : version === 2 ? [22050, 24000, 16000][srIdx] : [11025, 12000, 8000][srIdx];
+  if (!kbps || !sampleRate) return null;
+  const frameLen = Math.floor(((version === 3 ? 144 : 72) * kbps * 1000) / sampleRate) + pad;
+  return { version, layer, kbps, sampleRate, frameLen };
+}
+
 // Длительность по первому кадру: размер файла делится на битрейт.
+// Требуем два согласованных кадра подряд, чтобы не поймать ложный синхробайт.
 function estimateDuration(bytes, from, total) {
-  for (let i = from; i < Math.min(bytes.length - 4, from + 8192); i++) {
-    if (bytes[i] !== 0xff || (bytes[i + 1] & 0xe0) !== 0xe0) continue;
-    const version = (bytes[i + 1] >> 3) & 0x03;
-    const layer = (bytes[i + 1] >> 1) & 0x03;
-    const index = (bytes[i + 2] >> 4) & 0x0f;
-    if (version === 1 || layer !== 1 || index === 0 || index === 15) continue;
-    const table = version === 3 ? MPEG1_L3 : MPEG2_L3;
-    const kbps = table[index];
-    if (!kbps || !total) return 0;
-    return Math.round((total * 8) / (kbps * 1000));
+  if (!total) return 0;
+  const end = Math.min(bytes.length, from + 8192);
+  for (let i = from; i < end - 4; i++) {
+    const h = mpegHeader(bytes, i);
+    if (!h) continue;
+    const next = mpegHeader(bytes, i + h.frameLen);
+    if (!next || next.version !== h.version || next.sampleRate !== h.sampleRate) continue;
+    return Math.round((total * 8) / (h.kbps * 1000));
   }
   return 0;
+}
+
+// Длительность M4A/MP4 из атома moov/mvhd (а не «оценка по битрейту»).
+export function mp4DurationFrom(bytes, exact = false) {
+  let m = -1;
+  for (let i = 4; i + 12 <= bytes.length; i++) {
+    if (bytes[i] !== 0x6d || bytes[i + 1] !== 0x6f || bytes[i + 2] !== 0x6f || bytes[i + 3] !== 0x76) continue; // moov
+    const size = be32(bytes, i - 4);
+    if (size < 16) continue;
+    // Первый дочерний атом moov — mvhd.
+    if (bytes[i + 8] !== 0x6d || bytes[i + 9] !== 0x76 || bytes[i + 10] !== 0x68 || bytes[i + 11] !== 0x64) continue; // mvhd
+    m = i;
+    break;
+  }
+  if (m < 0) return 0;
+  const version = bytes[m + 12];
+  let timescale, duration;
+  if (version === 1) {
+    if (m + 44 > bytes.length) return 0;
+    timescale = be32(bytes, m + 32);
+    duration = be64(bytes, m + 36);
+    if (duration === 0xffffffffffffffff) return 0;
+  } else {
+    if (m + 32 > bytes.length) return 0;
+    timescale = be32(bytes, m + 24);
+    duration = be32(bytes, m + 28);
+    if (duration === 0xffffffff) return 0;
+  }
+  if (!timescale || !duration) return 0;
+  const sec = duration / timescale;
+  return sec > 0 && isFinite(sec) ? (exact ? sec : Math.round(sec)) : 0;
+}
+
+function looksMp4(bytes) {
+  if (!bytes || bytes.length < 12) return false;
+  const t = ascii(bytes, 4, 4);
+  return t === 'ftyp' || t === 'styp' || t === 'moov' || t === 'moof' || t === 'free' || t === 'mdat';
+}
+
+async function mp4Duration(bytes, total, id, repo) {
+  let d = mp4DurationFrom(bytes);
+  if (d || !total || bytes.length >= total) return d;
+  // moov бывает в конце файла: догружаем последние байты по Range.
+  try {
+    const start = Math.max(0, total - 262144);
+    const res = await fetch(audioUrl(id, repo, false), { headers: { Range: `bytes=${start}-${total - 1}` } });
+    if (!res.ok && res.status !== 206) return 0;
+    const tail = new Uint8Array(await res.arrayBuffer());
+    return mp4DurationFrom(tail);
+  } catch (e) {
+    return 0;
+  }
 }
 
 export function parseId3(bytes) {
@@ -107,6 +191,9 @@ export async function readTrackMeta(id, repo, totalHint = 0) {
   const m = range.match(/\/(\d+)\s*$/);
   if (m) total = parseInt(m[1], 10);
   else if (res.status === 200) total = buf.length;
+  if (looksMp4(buf)) {
+    return { title: '', artist: '', duration: await mp4Duration(buf, total, id, repo) };
+  }
   const tag = parseId3(buf);
   if (!tag) return { title: '', artist: '', duration: total ? estimateDuration(buf, 0, total) : 0 };
   return {

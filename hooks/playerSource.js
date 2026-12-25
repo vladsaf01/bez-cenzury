@@ -1,6 +1,6 @@
 // Один трек: проверка файла, скачивание с зеркалом и обложка из тегов.
 import { cacheApi } from '../store.js';
-import { audioUrl, extractCover } from '../meta.js';
+import { audioUrl, extractCover, loadOverrides, overrideUrl } from '../meta.js';
 import { coverSource, hasCover, rememberCover } from '../cover.js';
 
 // Файл проверяем на отдельном плеере, пока он никуда не вставлен: ошибка
@@ -101,10 +101,15 @@ export async function grabCover(id, blob) {
 // Скачать трек в оффлайн-кэш: сначала смотрим, нет ли целого файла на диске.
 // Возвращает true, если файл теперь лежит в кэше.
 export async function cacheTrack(id, repo) {
-  let blob = await cacheApi.get(id);
+  await loadOverrides();
+  const ov = overrideUrl(id);
+  const fresh = !ov || cacheApi.version(id) === ov;
+  let blob = fresh ? await cacheApi.get(id) : null;
+  if (!fresh) await cacheApi.del(id);
   if (blob && !(await playable(blob))) blob = null;
   if (!blob) blob = await download(id, repo);
   if (!blob || !(await playable(blob))) return false;
+  if (ov) cacheApi.setVersion(id, ov);
   await cacheApi.put(id, blob);
   grabCover(id, blob);
   return true;
