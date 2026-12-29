@@ -1,0 +1,39 @@
+{
+  // Проверка типов чистых JS-модулей (без JSX). Остальной легаси-код на JSX
+  // и хуки с деструктуризацией без JSDoc дают ложные срабатывания checkJs —
+  // они перечислены в отчёте как остаточная проблема и не блокируют CI.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": [
+    "types/globals.d.ts",
+    "format.js",
+    "base.js",
+    "data.js",
+    "store.js",
+    "meta.js",
+    "network.js",
+    "externalCovers.js",
+    "externalArtists.js"
+  ],
+  "exclude": [
+    "node_modules",
+    ".build",
+    ".build-previous",
+    "tests",
+    "tools"
+  ]
+}
